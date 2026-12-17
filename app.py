@@ -17,7 +17,6 @@ from dateutil.relativedelta import relativedelta
 
 st.set_page_config(page_title="Keuangan Keluarga", page_icon="💰", layout="centered")
 ss = st.session_state
-ss.setdefault('dark_mode', False)
 E = html.escape
 
 # ==============================================================================
@@ -53,27 +52,8 @@ AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
 AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
 BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-BRAND_PALETTE = ['#7f1d1d', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#be185d']
 PAGE = 30                                   # jumlah baris riwayat per halaman (supaya cepat)
 WIB = timezone(timedelta(hours=7))
-
-DARK_CSS = """
-<style>
-[data-testid="stAppViewContainer"]{background:#0f172a !important;}
-[data-testid="stMetric"],.rowinfo,[data-testid="stForm"],.chip{background:#1e293b !important;border-color:#334155 !important;}
-[data-testid="stMetricLabel"] p{color:#94a3b8 !important;}
-[data-testid="stMetricValue"]{color:#f1f5f9 !important;}
-.rowtitle{color:#f1f5f9 !important;}
-.rowmeta,.kpi-cap,.chip-l{color:#94a3b8 !important;}
-.empty-state{background:#1e293b !important;border-color:#334155 !important;}
-.empty-title{color:#f1f5f9 !important;}
-.empty-sub{color:#94a3b8 !important;}
-.sec-title{color:#f87171 !important;border-left-color:#f87171 !important;}
-.sub-title{color:#f1f5f9 !important;}
-[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stDateInput"] input,
-[data-testid="stSelectbox"] > div > div{background:#1e293b !important;color:#e2e8f0 !important;border-color:#334155 !important;}
-</style>
-"""
 
 
 def now_wib():
@@ -89,142 +69,88 @@ def today_wib():
 # ==============================================================================
 st.markdown("""
 <style>
-
-
-html, body, [data-testid="stAppViewContainer"], [data-testid="stMainBlockContainer"] {
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-}
-[data-testid="stAppViewContainer"] { background: #f4f6fa; }
-[data-testid="stHeader"] { background: transparent; }
-.stApp a.element-header-anchor, a.element-header-anchor,
-[data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"],
-footer { display: none !important; }
+.stApp a.element-header-anchor, a.element-header-anchor, .stMarkdown a,
+[data-testid="stMarkdownContainer"] a.element-header-anchor { display:none !important; }
 h1,h2,h3,h4,h5,h6 { pointer-events:none !important; }
+[data-testid="stAppDeployButton"], [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"], footer, header { display:none !important; }
 
-div.stButton > button, div.stDownloadButton > button,
-div[data-testid="stFormSubmitButton"] > button {
-  background:#ffffff; color:#334155; border:1px solid #e2e8f0; border-radius:10px;
-  font-weight:600; font-size:12px; padding:7px 12px; min-height:36px;
-  box-shadow:0 1px 2px rgba(15,23,42,.05); transition:all .15s ease;
+div.stButton > button, div.stDownloadButton > button, div[data-testid="stFormSubmitButton"] > button {
+    background-color:#8B0000 !important; color:#FFFFFF !important; border:1px solid #8B0000 !important;
+    border-radius:6px !important; padding:4px 6px !important; font-weight:bold !important;
+    font-size:11px !important; height:auto !important; min-height:unset !important;
 }
 div.stButton > button:hover, div.stDownloadButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
-  background:#fff; border-color:#7f1d1d; color:#7f1d1d; box-shadow:0 3px 8px rgba(127,29,29,.10);
+    background-color:#000000 !important; color:#FFD700 !important; border-color:#FFD700 !important;
 }
-[data-testid="stForm"] div.stButton > button,
-[data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button {
-  background:#7f1d1d; color:#fff; border-color:#7f1d1d;
+div[data-testid="stForm"] { border:1px solid #8B0000 !important; border-radius:10px; padding:12px; }
+.stTabs [data-baseweb="tab"] { font-size:12px !important; padding:8px 12px !important; }
+label[data-testid="stWidgetLabel"] p { font-size:12px !important; font-weight:bold; }
+@media (max-width:768px) { div[data-testid="stForm"] { padding:8px; } }
+
+/* ---- baris menu & bar pengguna: tetap satu baris di HP ---- */
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"],
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; gap:4px !important; align-items:center !important;
 }
-[data-testid="stForm"] div.stButton > button:hover,
-[data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button:hover {
-  background:#991b1b; color:#fff; border-color:#991b1b;
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
 }
-
-[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] { gap:8px; }
-[class*="st-key-navbar"] div.stButton > button {
-  background:#fff; border:1px solid #e2e8f0; color:#475569; border-radius:11px;
-  padding:8px 6px; font-size:12px; font-weight:600; white-space:normal; line-height:1.25;
+[class*="st-key-navbar"] div.stButton > button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:5px 2px !important; }
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
 }
-[class*="st-key-navbar"] div.stButton > button:hover { border-color:#7f1d1d; color:#7f1d1d; }
-
-.kpi-wrap{display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:14px;margin:8px 0 18px;}
-.kpi-card{background:#fff;border:1px solid #e5e9f0;border-radius:16px;padding:16px 18px;
-  box-shadow:0 1px 3px rgba(15,23,42,.05),0 10px 28px rgba(15,23,42,.05);}
-.kpi-label{font-size:11px;font-weight:700;letter-spacing:.04em;color:#64748b;text-transform:uppercase;}
-.kpi-big{font-size:28px;font-weight:800;color:#0f172a;margin:6px 0 12px;letter-spacing:-.01em;}
-.kpi-mid{font-size:24px;font-weight:800;color:#0f172a;margin:8px 0 6px;}
-.kpi-mid.neg{color:#dc2626;}
-.kpi-cap{font-size:12px;color:#64748b;}
-.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-.kpi-item{background:#f8fafc;border:1px solid #eef2f7;border-radius:12px;padding:10px 12px;}
-.kpi-item-l{display:block;font-size:11px;color:#64748b;font-weight:600;}
-.kpi-item-v{display:block;font-size:14px;font-weight:700;color:#0f172a;margin-top:2px;}
-.kpi-foot{margin-top:12px;padding-top:10px;border-top:1px solid #eef2f7;font-size:12px;color:#64748b;}
-.kpi-foot b{color:#0f172a;}
-
-.sec-title{color:#7f1d1d;font-weight:700;font-size:15px;margin:0 0 10px 0;
-  padding-left:10px;border-left:3px solid #7f1d1d;}
-.sub-title{color:#0f172a;font-weight:700;font-size:13px;margin:12px 0 6px 0;}
-.edit-title{color:#7f1d1d;font-weight:700;font-size:12px;margin:0 0 8px 0;}
-
-.rowinfo{background:#fff;border:1px solid #e5e9f0;border-radius:12px;padding:10px 13px;
-  margin-bottom:8px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
-.rowtop{display:flex;justify-content:space-between;gap:10px;align-items:baseline;}
-.rowtitle{font-weight:700;color:#0f172a;font-size:13px;}
-.rowamt{font-weight:800;white-space:nowrap;font-size:13px;}
-.rowmeta{color:#64748b;font-size:11px;margin-top:2px;}
-.rowid{color:#b45309;font-weight:700;font-size:10px;}
-.rmb{color:#dc2626;font-size:10px;font-weight:600;}
-
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;}
-.chip{background:#fff;border:1px solid #e5e9f0;border-radius:999px;padding:6px 13px;font-size:12px;
-  display:inline-flex;gap:6px;align-items:center;box-shadow:0 1px 2px rgba(15,23,42,.04);}
-.chip-l{color:#64748b;font-weight:600;}
-.chip-v{font-weight:700;}
-
-.warnbox{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:10px 13px;
-  border-radius:10px;margin:8px 0;font-size:12px;}
-.empty-hint{text-align:center;color:#64748b;font-size:13px;padding:26px 16px;
-  background:#fff;border:1px dashed #e2e8f0;border-radius:14px;margin-top:14px;}
-
-[data-testid="stForm"]{background:#fff;border:1px solid #e5e9f0;border-radius:14px;
-  padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.05);}
-[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,
-[data-testid="stDateInput"] input,[data-testid="stTextArea"] textarea,
-[data-testid="stSelectbox"] > div > div{
-  background:#fff;border:1px solid #e2e8f0;border-radius:10px;}
-[data-testid="stTextInput"] input:focus,[data-testid="stNumberInput"] input:focus,
-[data-testid="stDateInput"] input:focus,[data-testid="stSelectbox"] > div > div:focus-within{
-  border-color:#7f1d1d;box-shadow:0 0 0 3px rgba(127,29,29,.08);}
-label[data-testid="stWidgetLabel"] p{font-size:12px !important;font-weight:600;color:#334155;}
-
-[role="radiogroup"] > label{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px;font-size:12px;}
-.stTabs [data-baseweb="tab"]{font-size:12px !important;padding:8px 14px !important;}
-[data-testid="stAlert"]{border-radius:10px;}
-.user-chip{display:inline-block;background:#fff;border:1px solid #e5e9f0;border-radius:999px;
-  padding:5px 14px;font-size:12px;font-weight:600;color:#334155;}
-
-@media (max-width:768px){
-  .kpi-wrap{grid-template-columns:1fr;}
-  [class*="st-key-navbar"] div[data-testid="stHorizontalBlock"]{flex-wrap:wrap;}
-  [class*="st-key-navbar"] div.stButton > button{flex:1 1 30%;}
-  .kpi-big{font-size:24px;} .kpi-mid{font-size:20px;}
-  .rowtop{flex-wrap:wrap;}
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2) {
+    flex:0 0 96px !important; width:96px !important; min-width:96px !important;
 }
 
-
-/* ===== metric cards ===== */
-[data-testid="stMetric"]{background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
-[data-testid="stMetricLabel"] p{font-size:12px !important;font-weight:600 !important;color:#64748b !important;}
-[data-testid="stMetricValue"]{font-size:20px;font-weight:800;color:#0f172a;}
-[data-testid="stMetricDelta"]{font-size:11px;}
-.kpi-chips{margin:2px 0 16px;}
-.chip-note{background:#f8fafc;}
-
-/* ===== empty state ===== */
-.empty-state{text-align:center;background:#fff;border:1px dashed #e2e8f0;border-radius:16px;padding:28px 18px;margin:14px 0;}
-.empty-emo{font-size:34px;margin-bottom:8px;}
-.empty-title{font-weight:700;color:#0f172a;font-size:14px;}
-.empty-sub{color:#64748b;font-size:12px;margin-top:4px;}
-
-/* ===== tombol edit/hapus di baris riwayat ===== */
-[class*="st-key-row_"] div.stButton > button{background:#f8fafc !important;border:1px solid #e2e8f0 !important;color:#475569 !important;min-height:36px !important;box-shadow:none !important;}
-[class*="st-key-row_"] div.stButton > button:hover{border-color:#7f1d1d !important;color:#7f1d1d !important;}
-[class*="st-key-userbar"] [data-testid="stCheckbox"] p{font-size:11px !important;}
-
-/* ===== tampilan HP ===== */
-@media (max-width:768px){
-  [data-testid="stMainBlockContainer"]{padding:0.7rem 0.7rem 2.2rem !important;}
-  [data-testid="stVerticalBlock"]{gap:0.75rem !important;}
-  [data-testid="stMetric"]{padding:10px 12px;border-radius:12px;}
-  [data-testid="stMetricValue"]{font-size:18px;}
-  [class*="st-key-navbar"] div[data-testid="stHorizontalBlock"]{gap:6px;}
-  [class*="st-key-navbar"] div.stButton > button{font-size:11px !important;padding:8px 4px !important;}
-  .rowinfo{padding:9px 11px !important;margin-bottom:6px !important;}
-  .sec-title{font-size:14px !important;margin-bottom:8px !important;}
-  [data-testid="stForm"]{padding:12px !important;border-radius:12px;}
-  .empty-state{padding:22px 14px;}
+/* ---- baris riwayat ---- */
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; align-items:center !important; gap:4px !important;
 }
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2),
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(3) {
+    flex:0 0 38px !important; width:38px !important; min-width:38px !important;
+}
+[class*="st-key-row_"] div.stButton > button { padding:4px 0 !important; width:100% !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; flex-direction:row !important; gap:6px !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
+}
+.rowinfo { padding:6px 2px; border-bottom:1px solid rgba(139,0,0,.12); font-size:12px; }
+.rowtop { display:flex; justify-content:space-between; gap:8px; }
+.rowtitle { font-weight:700; }
+.rowamt { font-weight:800; white-space:nowrap; }
+.rowmeta { color:#888; font-size:11px; }
+.rowid { color:#B8860B; font-weight:bold; }
+.rmb { color:#c62828; font-size:10px; }
+.edit-title { color:#B8860B; font-weight:bold; font-size:12px; margin:0 0 4px 0; }
+.sec-title { color:#8B0000; font-weight:bold; font-size:14px; margin:0 0 6px 0; }
+.sub-title { color:#8B0000; font-weight:bold; font-size:12px; margin:10px 0 4px 0; }
+.user-chip { font-size:12px; font-weight:600; padding:4px 2px; }
+.warnbox { background:rgba(198,40,40,.1); padding:8px; border-radius:6px; border:1px solid #c62828;
+           margin-bottom:8px; font-size:11px; color:#c62828; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.chip { padding:4px 10px; border-radius:20px; font-size:12px; display:inline-block; }
+
+/* ---- kartu informasi ---- */
+.kartu-wrap { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.kartu { flex:1 1 calc(50% - 8px); min-width:0; padding:9px 8px; border-radius:12px; text-align:center;
+         background:linear-gradient(160deg,#9b0000,#7a0000); border:1.5px solid #8B0000;
+         box-shadow:0 2px 6px rgba(0,0,0,.18); }
+.kartu-lebar { flex:1 1 100%; }
+.k-judul { margin:0; font-size:11px; font-weight:600; color:rgba(255,255,255,.9); letter-spacing:.3px; }
+.k-nilai { margin:3px 0 0 0; font-size:15px; font-weight:800; color:#FFFFFF; }
+.k-besar { font-size:19px; color:#FFD700; }
+.k-foot { margin:3px 0 0 0; font-size:10px; color:rgba(255,255,255,.78); }
+.mini-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:6px; margin-top:8px; }
+.mini { background:rgba(255,255,255,.10); border-radius:8px; padding:5px 4px; }
+.mini-l { font-size:10px; color:rgba(255,255,255,.78); }
+.mini-v { font-size:12px; font-weight:700; color:#FFFFFF; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -647,22 +573,20 @@ me = ss.login_user
 is_admin = (me == ADMIN)
 
 st.markdown(
-    "<link href='https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap' rel='stylesheet'>"
-    "<div style='text-align:center; margin:6px 0 16px;'>"
-    "<div style='font-size:11px; letter-spacing:.18em; color:#7f1d1d; font-weight:700;'>BUKU KAS KELUARGA</div>"
-    "<div style='font-size:24px; font-weight:800; color:#0f172a; margin-top:3px;'>Informasi Keuangan Keluarga</div>"
-    "<div style='font-size:12px; color:#64748b; margin-top:3px;'>Catat setiap transaksi, pantau harta, dan unduh laporan kapan saja</div>"
-    "</div>", unsafe_allow_html=True)
+    "<link href='https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&display=swap' rel='stylesheet'>"
+    "<div style='text-align:center; margin-bottom:10px;'>"
+    "<div style='font-family:\"Amatic SC\",sans-serif; font-size:34px; font-weight:bold; font-style:italic; "
+    "letter-spacing:1px; line-height:1.1;'>Informasi Keuangan Keluarga</div>"
+    "<div style='font-size:11px; font-weight:500; opacity:.6; letter-spacing:1px; margin-top:4px;'>"
+    "HARUS CATAT SETIAP SAAT</div></div>",
+    unsafe_allow_html=True)
 
 with st.container(key="userbar"):
-    cu1, cu2, cu3 = st.columns([4, 1.1, 1.1])
+    cu1, cu2 = st.columns([5, 2])
     cu1.markdown(f"<div class='user-chip'>👤 {E(me)}</div>", unsafe_allow_html=True)
-    cu3.checkbox("🌙 Gelap", key="dark_mode")
     if cu2.button("🚪 Keluar", key="btn_logout", use_container_width=True):
         ss.clear()
         st.rerun()
-if ss.get('dark_mode'):
-    st.markdown(DARK_CSS, unsafe_allow_html=True)
 
 if is_admin:
     view = st.selectbox("Tampilkan data:", [ALL_VIEW] + USERS, key="view_scope")
@@ -703,32 +627,18 @@ def mini(lbl, val):
 
 
 _n_pihak = sum(1 for v in pos['utang_pihak'].values() if v > 0)
-
-# Perbandingan bulan berjalan vs bulan lalu (panah naik/turun otomatis di st.metric)
-_prev_end = _m1 - timedelta(days=1)
-_prev_start = (_m1 - relativedelta(months=1)).replace(day=1)
-_prev_pos = compute_positions(df_t, df_tf, df_a, df_u, as_of=_prev_end)
-_cur_tx = in_range(df_t, _m1, _today)
-_prev_tx = in_range(df_t, _prev_start, _prev_end)
-_inc_now, _inc_prev = total(_cur_tx, jenis='Pemasukan'), total(_prev_tx, jenis='Pemasukan')
-_exp_now, _exp_prev = total(_cur_tx, jenis='Pengeluaran'), total(_prev_tx, jenis='Pengeluaran')
-
-_c1, _c2, _c3 = st.columns(3)
-_c1.metric("📈 Pemasukan Bulan Ini", rp(_inc_now), delta=_inc_now - _inc_prev, delta_color="normal")
-_c2.metric("📉 Pengeluaran Bulan Ini", rp(_exp_now), delta=_exp_now - _exp_prev, delta_color="inverse")
-_c3.metric("🧾 Net Bulan Ini", rp(_inc_now - _exp_now),
-           delta=(_inc_now - _exp_now) - (_inc_prev - _exp_prev), delta_color="normal")
-_h1, _h2 = st.columns(2)
-_h1.metric("🏠 Harta Bersih", rp(pos['net']), delta=pos['net'] - _prev_pos['net'], delta_color="normal")
-_h2.metric("💳 Total Utang", rp(pos['utang']), delta=pos['utang'] - _prev_pos['utang'], delta_color="inverse")
-
 st.markdown(
-    "<div class='chips kpi-chips'>"
-    f"<div class='chip'><span class='chip-l'>Cash</span> <span class='chip-v'>{rp(pos['cash'])}</span></div>"
-    f"<div class='chip'><span class='chip-l'>Emas</span> <span class='chip-v'>{rp(pos['emas'])}</span></div>"
-    f"<div class='chip'><span class='chip-l'>Tabungan Bank</span> <span class='chip-v'>{rp(pos['bank'])}</span></div>"
-    f"<div class='chip'><span class='chip-l'>Investasi</span> <span class='chip-v'>{rp(pos['invest'])}</span></div>"
-    f"<div class='chip chip-note'><span class='chip-l'>Per {BLN[_today.month - 1]} {_today.year} · {_n_pihak} pihak utang</span></div>"
+    "<div class='kartu-wrap'>"
+    "<div class='kartu kartu-lebar'><p class='k-judul'>Informasi Harta</p>"
+    f"<p class='k-nilai k-besar'>{rp(pos['harta'])}</p>"
+    "<div class='mini-grid'>"
+    f"{mini('Cash', pos['cash'])}{mini('Emas', pos['emas'])}"
+    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi Lainnya', pos['invest'])}</div>"
+    f"<p class='k-foot'>Harta bersih setelah utang: <b>{rp(pos['net'])}</b></p></div>"
+    f"<div class='kartu'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
+    f"<p class='k-foot'>{_n_pihak} pihak pemberi utang</p></div>"
+    f"<div class='kartu'><p class='k-judul'>Pengeluaran Bulan Ini</p><p class='k-nilai'>{rp(keluar_bulan)}</p>"
+    f"<p class='k-foot'>{BLN[_today.month - 1]} {_today.year}</p></div>"
     "</div>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------------------
@@ -741,7 +651,7 @@ with st.container(key="navbar"):
                                     ("📊 Rekap", 'rekap'), ("💳 Wallet", 'wallet')]):
         if col.button(lbl, key=f"nav_{key}", use_container_width=True):
             ss.menu_aktif = key
-st.markdown("<hr style='margin:6px 0 16px 0; border-color:#e5e9f0;'>", unsafe_allow_html=True)
+st.markdown("<hr style='margin:5px 0 15px 0; border-color:#8B0000;'>", unsafe_allow_html=True)
 
 
 def title(txt):
@@ -750,12 +660,6 @@ def title(txt):
 
 def subtitle(txt):
     st.markdown(f"<p class='sub-title'>{txt}</p>", unsafe_allow_html=True)
-
-def empty_box(emoji, judul, sub=""):
-    sub_html = f"<div class='empty-sub'>{sub}</div>" if sub else ""
-    st.markdown(
-        f"<div class='empty-state'><div class='empty-emo'>{emoji}</div>"
-        f"<div class='empty-title'>{judul}</div>{sub_html}</div>", unsafe_allow_html=True)
 
 
 # ==============================================================================
@@ -1146,7 +1050,7 @@ def build_pdf(s, e, show_user, label):
 def view_unduh():
     title("📥 Ekspor Laporan Dokumen")
     if df_t.empty and df_tf.empty and df_a.empty and df_u.empty:
-        empty_box("📭", "Belum ada data", "Tambahkan transaksi lewat menu Tambah sebelum mengunduh laporan.")
+        st.info("Belum ada data.")
         return
     with st.container(key="dates_unduh"):
         c1, c2 = st.columns(2)
@@ -1392,7 +1296,7 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
     ss.setdefault(ek, None)
     ss.setdefault(dk, None)
     if df.empty:
-        empty_box("🔍", "Tidak ada yang cocok", "Coba ubah kata kunci pencarian atau rentang tanggal di atas.")
+        st.warning(f"Tidak ada {label} yang cocok.")
         return
     for r in df.head(ss[lim]).to_dict('records'):
         id_ = int(r[idcol])
@@ -1440,7 +1344,7 @@ def filter_block(kind, df, search_cols, placeholder):
         for c in search_cols:
             m |= x[c].str.contains(cari, case=False, na=False, regex=False)
         x = x[m]
-    st.markdown("<hr style='border-top:1px solid #eef2f7; margin:10px 0;'>", unsafe_allow_html=True)
+    st.markdown("<hr style='border-top:1px solid rgba(139,0,0,.15); margin:10px 0;'>", unsafe_allow_html=True)
     return x, box
 
 
@@ -1487,7 +1391,7 @@ def view_rekap():
     import plotly.express as px
     title("📊 Rekap Pemasukan, Pengeluaran, Harta & Utang")
     if df_t.empty and df_a.empty and df_u.empty:
-        empty_box("📊", "Belum ada data", "Tambahkan transaksi atau aset dulu untuk melihat rekap.")
+        st.info("Belum ada data.")
         return
     with st.container(key="dates_rekap"):
         c1, c2 = st.columns(2)
@@ -1506,7 +1410,7 @@ def view_rekap():
     t1, t2, t3, t4 = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse", "🏦 Harta & Utang"])
     with t1:
         if dfp.empty:
-            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
+            st.caption("Tidak ada transaksi pada periode ini.")
         else:
             g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
             for w_, r in g.iterrows():
@@ -1515,7 +1419,7 @@ def view_rekap():
                             f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
     with t2:
         if dfp.empty:
-            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
+            st.caption("Tidak ada transaksi pada periode ini.")
         else:
             g = dfp.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
             for r in g.itertuples(index=False):
@@ -1525,12 +1429,12 @@ def view_rekap():
             subtitle("📊 Tren Pengeluaran")
             dk = dfp[dfp['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
             if dk.empty:
-                empty_box("💸", "Belum ada pengeluaran pada periode ini")
+                st.caption("Tidak ada pengeluaran.")
             else:
                 dk = dk.sort_values('jumlah', ascending=False)
                 dk['mini'] = dk['kategori'].apply(lambda t: t[:10] + "..." if len(t) > 12 else t)
                 fig = px.bar(dk, x='mini', y='jumlah', text='jumlah', color='kategori',
-                             color_discrete_sequence=BRAND_PALETTE)
+                             color_discrete_sequence=px.colors.qualitative.Dark24)
                 fig.update_layout(xaxis_title=None, yaxis_title=None, margin=dict(t=5, b=25, l=5, r=5), height=240,
                                   showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
                                   font=dict(size=10), xaxis=dict(tickangle=-30, tickfont=dict(size=9), automargin=True))
@@ -1551,7 +1455,7 @@ def view_rekap():
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
             fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
-                         color_discrete_sequence=BRAND_PALETTE[:4])
+                         color_discrete_sequence=['#8B0000', '#B8860B', '#444444', '#C46A6A'])
             fig.update_traces(textinfo='percent+label', textfont=dict(size=10))
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
                               paper_bgcolor='rgba(0,0,0,0)')
@@ -1570,9 +1474,13 @@ def view_rekap():
 #  MENU: WALLET
 # ==============================================================================
 def chip(lbl, v):
-    tc = "#dc2626" if v < 0 else "#0f172a"
-    return (f"<div class='chip'><span class='chip-l'>{E(lbl)}</span> "
-            f"<span class='chip-v' style='color:{tc};'>{rp(v)}</span></div>")
+    if v < 0:
+        bd, bg, tc = "#c62828", "rgba(198,40,40,.1)", "#c62828"
+    else:
+        bd, bg, tc = "#B8860B", "rgba(184,134,11,.08)", "inherit"
+    return (f"<div class='chip' style='border:1px solid {bd}; background:{bg};'>"
+            f"<span style='font-weight:bold; color:{bd};'>{E(lbl)}:</span> "
+            f"<span style='color:{tc}; font-weight:700;'>{rp(v)}</span></div>")
 
 
 def view_wallet():
@@ -1612,4 +1520,4 @@ elif _menu == 'rekap':
 elif _menu == 'wallet':
     view_wallet()
 else:
-    empty_box("👆", "Belum ada menu yang dibuka", "Pilih salah satu menu di atas untuk mulai mencatat transaksi, aset, dan utang.")
+    st.caption("Pilih menu di atas untuk mulai mencatat. 👆")
