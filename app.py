@@ -17,6 +17,7 @@ from dateutil.relativedelta import relativedelta
 
 st.set_page_config(page_title="Keuangan Keluarga", page_icon="💰", layout="centered")
 ss = st.session_state
+ss.setdefault('dark_mode', False)
 E = html.escape
 
 # ==============================================================================
@@ -52,8 +53,27 @@ AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
 AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
 BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+BRAND_PALETTE = ['#7f1d1d', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#be185d']
 PAGE = 30                                   # jumlah baris riwayat per halaman (supaya cepat)
 WIB = timezone(timedelta(hours=7))
+
+DARK_CSS = """
+<style>
+[data-testid="stAppViewContainer"]{background:#0f172a !important;}
+[data-testid="stMetric"],.rowinfo,[data-testid="stForm"],.chip{background:#1e293b !important;border-color:#334155 !important;}
+[data-testid="stMetricLabel"] p{color:#94a3b8 !important;}
+[data-testid="stMetricValue"]{color:#f1f5f9 !important;}
+.rowtitle{color:#f1f5f9 !important;}
+.rowmeta,.kpi-cap,.chip-l{color:#94a3b8 !important;}
+.empty-state{background:#1e293b !important;border-color:#334155 !important;}
+.empty-title{color:#f1f5f9 !important;}
+.empty-sub{color:#94a3b8 !important;}
+.sec-title{color:#f87171 !important;border-left-color:#f87171 !important;}
+.sub-title{color:#f1f5f9 !important;}
+[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stDateInput"] input,
+[data-testid="stSelectbox"] > div > div{background:#1e293b !important;color:#e2e8f0 !important;border-color:#334155 !important;}
+</style>
+"""
 
 
 def now_wib():
@@ -172,6 +192,39 @@ label[data-testid="stWidgetLabel"] p{font-size:12px !important;font-weight:600;c
   .rowtop{flex-wrap:wrap;}
 }
 
+
+/* ===== metric cards ===== */
+[data-testid="stMetric"]{background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
+[data-testid="stMetricLabel"] p{font-size:12px !important;font-weight:600 !important;color:#64748b !important;}
+[data-testid="stMetricValue"]{font-size:20px;font-weight:800;color:#0f172a;}
+[data-testid="stMetricDelta"]{font-size:11px;}
+.kpi-chips{margin:2px 0 16px;}
+.chip-note{background:#f8fafc;}
+
+/* ===== empty state ===== */
+.empty-state{text-align:center;background:#fff;border:1px dashed #e2e8f0;border-radius:16px;padding:28px 18px;margin:14px 0;}
+.empty-emo{font-size:34px;margin-bottom:8px;}
+.empty-title{font-weight:700;color:#0f172a;font-size:14px;}
+.empty-sub{color:#64748b;font-size:12px;margin-top:4px;}
+
+/* ===== tombol edit/hapus di baris riwayat ===== */
+[class*="st-key-row_"] div.stButton > button{background:#f8fafc !important;border:1px solid #e2e8f0 !important;color:#475569 !important;min-height:36px !important;box-shadow:none !important;}
+[class*="st-key-row_"] div.stButton > button:hover{border-color:#7f1d1d !important;color:#7f1d1d !important;}
+[class*="st-key-userbar"] [data-testid="stCheckbox"] p{font-size:11px !important;}
+
+/* ===== tampilan HP ===== */
+@media (max-width:768px){
+  [data-testid="stMainBlockContainer"]{padding:0.7rem 0.7rem 2.2rem !important;}
+  [data-testid="stVerticalBlock"]{gap:0.75rem !important;}
+  [data-testid="stMetric"]{padding:10px 12px;border-radius:12px;}
+  [data-testid="stMetricValue"]{font-size:18px;}
+  [class*="st-key-navbar"] div[data-testid="stHorizontalBlock"]{gap:6px;}
+  [class*="st-key-navbar"] div.stButton > button{font-size:11px !important;padding:8px 4px !important;}
+  .rowinfo{padding:9px 11px !important;margin-bottom:6px !important;}
+  .sec-title{font-size:14px !important;margin-bottom:8px !important;}
+  [data-testid="stForm"]{padding:12px !important;border-radius:12px;}
+  .empty-state{padding:22px 14px;}
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -602,11 +655,14 @@ st.markdown(
     "</div>", unsafe_allow_html=True)
 
 with st.container(key="userbar"):
-    cu1, cu2 = st.columns([5, 2])
+    cu1, cu2, cu3 = st.columns([4, 1.1, 1.1])
     cu1.markdown(f"<div class='user-chip'>👤 {E(me)}</div>", unsafe_allow_html=True)
+    cu3.checkbox("🌙 Gelap", key="dark_mode")
     if cu2.button("🚪 Keluar", key="btn_logout", use_container_width=True):
         ss.clear()
         st.rerun()
+if ss.get('dark_mode'):
+    st.markdown(DARK_CSS, unsafe_allow_html=True)
 
 if is_admin:
     view = st.selectbox("Tampilkan data:", [ALL_VIEW] + USERS, key="view_scope")
@@ -647,25 +703,32 @@ def mini(lbl, val):
 
 
 _n_pihak = sum(1 for v in pos['utang_pihak'].values() if v > 0)
+
+# Perbandingan bulan berjalan vs bulan lalu (panah naik/turun otomatis di st.metric)
+_prev_end = _m1 - timedelta(days=1)
+_prev_start = (_m1 - relativedelta(months=1)).replace(day=1)
+_prev_pos = compute_positions(df_t, df_tf, df_a, df_u, as_of=_prev_end)
+_cur_tx = in_range(df_t, _m1, _today)
+_prev_tx = in_range(df_t, _prev_start, _prev_end)
+_inc_now, _inc_prev = total(_cur_tx, jenis='Pemasukan'), total(_prev_tx, jenis='Pemasukan')
+_exp_now, _exp_prev = total(_cur_tx, jenis='Pengeluaran'), total(_prev_tx, jenis='Pengeluaran')
+
+_c1, _c2, _c3 = st.columns(3)
+_c1.metric("📈 Pemasukan Bulan Ini", rp(_inc_now), delta=_inc_now - _inc_prev, delta_color="normal")
+_c2.metric("📉 Pengeluaran Bulan Ini", rp(_exp_now), delta=_exp_now - _exp_prev, delta_color="inverse")
+_c3.metric("🧾 Net Bulan Ini", rp(_inc_now - _exp_now),
+           delta=(_inc_now - _exp_now) - (_inc_prev - _exp_prev), delta_color="normal")
+_h1, _h2 = st.columns(2)
+_h1.metric("🏠 Harta Bersih", rp(pos['net']), delta=pos['net'] - _prev_pos['net'], delta_color="normal")
+_h2.metric("💳 Total Utang", rp(pos['utang']), delta=pos['utang'] - _prev_pos['utang'], delta_color="inverse")
+
 st.markdown(
-    "<div class='kpi-wrap'>"
-    "<div class='kpi-card'>"
-    "<div class='kpi-label'>🏠 Total Harta Bersih</div>"
-    f"<div class='kpi-big'>{rp(pos['net'])}</div>"
-    "<div class='kpi-grid'>"
-    f"<div class='kpi-item'><span class='kpi-item-l'>Cash</span><span class='kpi-item-v'>{rp(pos['cash'])}</span></div>"
-    f"<div class='kpi-item'><span class='kpi-item-l'>Emas</span><span class='kpi-item-v'>{rp(pos['emas'])}</span></div>"
-    f"<div class='kpi-item'><span class='kpi-item-l'>Tabungan Bank</span><span class='kpi-item-v'>{rp(pos['bank'])}</span></div>"
-    f"<div class='kpi-item'><span class='kpi-item-l'>Investasi Lainnya</span><span class='kpi-item-v'>{rp(pos['invest'])}</span></div>"
-    "</div>"
-    f"<div class='kpi-foot'>Total harta <b>{rp(pos['harta'])}</b> · total utang <b>{rp(pos['utang'])}</b></div>"
-    "</div>"
-    "<div class='kpi-card'><div class='kpi-label'>💳 Total Utang</div>"
-    f"<div class='kpi-mid{' neg' if pos['utang'] > 0 else ''}'>{rp(pos['utang'])}</div>"
-    f"<div class='kpi-cap'>{_n_pihak} pihak pemberi utang</div></div>"
-    "<div class='kpi-card'><div class='kpi-label'>💸 Pengeluaran Bulan Ini</div>"
-    f"<div class='kpi-mid'>{rp(keluar_bulan)}</div>"
-    f"<div class='kpi-cap'>{BLN[_today.month - 1]} {_today.year}</div></div>"
+    "<div class='chips kpi-chips'>"
+    f"<div class='chip'><span class='chip-l'>Cash</span> <span class='chip-v'>{rp(pos['cash'])}</span></div>"
+    f"<div class='chip'><span class='chip-l'>Emas</span> <span class='chip-v'>{rp(pos['emas'])}</span></div>"
+    f"<div class='chip'><span class='chip-l'>Tabungan Bank</span> <span class='chip-v'>{rp(pos['bank'])}</span></div>"
+    f"<div class='chip'><span class='chip-l'>Investasi</span> <span class='chip-v'>{rp(pos['invest'])}</span></div>"
+    f"<div class='chip chip-note'><span class='chip-l'>Per {BLN[_today.month - 1]} {_today.year} · {_n_pihak} pihak utang</span></div>"
     "</div>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------------------
@@ -687,6 +750,12 @@ def title(txt):
 
 def subtitle(txt):
     st.markdown(f"<p class='sub-title'>{txt}</p>", unsafe_allow_html=True)
+
+def empty_box(emoji, judul, sub=""):
+    sub_html = f"<div class='empty-sub'>{sub}</div>" if sub else ""
+    st.markdown(
+        f"<div class='empty-state'><div class='empty-emo'>{emoji}</div>"
+        f"<div class='empty-title'>{judul}</div>{sub_html}</div>", unsafe_allow_html=True)
 
 
 # ==============================================================================
@@ -1077,7 +1146,7 @@ def build_pdf(s, e, show_user, label):
 def view_unduh():
     title("📥 Ekspor Laporan Dokumen")
     if df_t.empty and df_tf.empty and df_a.empty and df_u.empty:
-        st.info("Belum ada data.")
+        empty_box("📭", "Belum ada data", "Tambahkan transaksi lewat menu Tambah sebelum mengunduh laporan.")
         return
     with st.container(key="dates_unduh"):
         c1, c2 = st.columns(2)
@@ -1323,7 +1392,7 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
     ss.setdefault(ek, None)
     ss.setdefault(dk, None)
     if df.empty:
-        st.warning(f"Tidak ada {label} yang cocok.")
+        empty_box("🔍", "Tidak ada yang cocok", "Coba ubah kata kunci pencarian atau rentang tanggal di atas.")
         return
     for r in df.head(ss[lim]).to_dict('records'):
         id_ = int(r[idcol])
@@ -1418,7 +1487,7 @@ def view_rekap():
     import plotly.express as px
     title("📊 Rekap Pemasukan, Pengeluaran, Harta & Utang")
     if df_t.empty and df_a.empty and df_u.empty:
-        st.info("Belum ada data.")
+        empty_box("📊", "Belum ada data", "Tambahkan transaksi atau aset dulu untuk melihat rekap.")
         return
     with st.container(key="dates_rekap"):
         c1, c2 = st.columns(2)
@@ -1437,7 +1506,7 @@ def view_rekap():
     t1, t2, t3, t4 = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse", "🏦 Harta & Utang"])
     with t1:
         if dfp.empty:
-            st.caption("Tidak ada transaksi pada periode ini.")
+            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
         else:
             g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
             for w_, r in g.iterrows():
@@ -1446,7 +1515,7 @@ def view_rekap():
                             f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
     with t2:
         if dfp.empty:
-            st.caption("Tidak ada transaksi pada periode ini.")
+            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
         else:
             g = dfp.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
             for r in g.itertuples(index=False):
@@ -1456,12 +1525,12 @@ def view_rekap():
             subtitle("📊 Tren Pengeluaran")
             dk = dfp[dfp['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
             if dk.empty:
-                st.caption("Tidak ada pengeluaran.")
+                empty_box("💸", "Belum ada pengeluaran pada periode ini")
             else:
                 dk = dk.sort_values('jumlah', ascending=False)
                 dk['mini'] = dk['kategori'].apply(lambda t: t[:10] + "..." if len(t) > 12 else t)
                 fig = px.bar(dk, x='mini', y='jumlah', text='jumlah', color='kategori',
-                             color_discrete_sequence=px.colors.qualitative.Dark24)
+                             color_discrete_sequence=BRAND_PALETTE)
                 fig.update_layout(xaxis_title=None, yaxis_title=None, margin=dict(t=5, b=25, l=5, r=5), height=240,
                                   showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
                                   font=dict(size=10), xaxis=dict(tickangle=-30, tickfont=dict(size=9), automargin=True))
@@ -1482,7 +1551,7 @@ def view_rekap():
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
             fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
-                         color_discrete_sequence=['#8B0000', '#B8860B', '#444444', '#C46A6A'])
+                         color_discrete_sequence=BRAND_PALETTE[:4])
             fig.update_traces(textinfo='percent+label', textfont=dict(size=10))
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
                               paper_bgcolor='rgba(0,0,0,0)')
@@ -1543,4 +1612,4 @@ elif _menu == 'rekap':
 elif _menu == 'wallet':
     view_wallet()
 else:
-    st.markdown("<div class='empty-hint'>Pilih salah satu menu di atas untuk mulai mencatat transaksi, aset, dan utang Anda. 👆</div>", unsafe_allow_html=True)
+    empty_box("👆", "Belum ada menu yang dibuka", "Pilih salah satu menu di atas untuk mulai mencatat transaksi, aset, dan utang.")
