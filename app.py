@@ -70,33 +70,39 @@ def today_wib():
 # ==============================================================================
 st.markdown("""
 <style>
-
 html, body, [data-testid="stAppViewContainer"], [data-testid="stMainBlockContainer"] {
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 html, body { max-width: 100%; overflow-x: hidden; }
 [data-testid="stAppViewContainer"] { background: #f4f6fa; }
-.stApp a.element-header-anchor, a.element-header-anchor, .stMarkdown a,
+.stApp a.element-header-anchor, a.element-header-anchor,
 [data-testid="stMarkdownContainer"] a.element-header-anchor { display: none !important; }
 h1,h2,h3,h4,h5,h6 { pointer-events: none !important; }
 [data-testid="stAppDeployButton"], [data-testid="stToolbar"], [data-testid="stDecoration"],
 [data-testid="stStatusWidget"], footer, header { display: none !important; }
-
-[data-testid="stMainBlockContainer"] { padding: 0.75rem 0.75rem 2rem !important; }
+[data-testid="stMainBlockContainer"] { padding: .7rem .7rem 2rem !important; }
 @media (min-width: 768px) {
-  [data-testid="stMainBlockContainer"] { padding: 1.4rem 1.4rem 3rem !important; }
+  [data-testid="stMainBlockContainer"] { padding: 1.3rem 1.3rem 3rem !important; }
 }
 
-/* ===== tombol ===== */
+/* ===== kepala brand (ringkas) ===== */
+.brand-head { text-align: center; margin: 2px 0 12px; }
+.brand-kicker { font-size: 9px; letter-spacing: .22em; color: #7f1d1d; font-weight: 700; }
+.brand-title { font-size: 19px; font-weight: 800; color: #0f172a; margin-top: 3px; }
+.brand-sub { font-size: 10.5px; color: #64748b; margin-top: 2px; }
+@media (min-width: 768px) { .brand-title { font-size: 23px; } }
+
+/* ===== tombol umum ===== */
 div.stButton > button, div.stDownloadButton > button,
 div[data-testid="stFormSubmitButton"] > button {
-  background: #ffffff; color: #334155; border: 1px solid #e2e8f0; border-radius: 10px;
-  font-weight: 600; font-size: 12px; padding: 8px 12px; min-height: 38px;
+  background: #fff; color: #334155; border: 1px solid #e2e8f0; border-radius: 10px;
+  font-weight: 600; font-size: 12px; padding: 7px 12px; min-height: 36px;
   box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: all .15s ease;
 }
 div.stButton > button:hover, div.stDownloadButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
-  background: #fff; border-color: #7f1d1d; color: #7f1d1d; box-shadow: 0 3px 8px rgba(127,29,29,.10);
+  background: #fff; border-color: #7f1d1d; color: #7f1d1d;
+  box-shadow: 0 3px 8px rgba(127,29,29,.10);
 }
 [data-testid="stForm"] div.stButton > button,
 [data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button {
@@ -107,100 +113,140 @@ div[data-testid="stFormSubmitButton"] > button:hover {
   background: #991b1b !important; color: #fff !important;
 }
 
-/* ===== navigasi (HP: boleh turun baris, tidak terpotong) ===== */
+/* ===== navigasi ===== */
 [class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] { gap: 6px; flex-wrap: wrap; }
 [class*="st-key-navbar"] div.stButton > button {
-  font-size: 11px !important; padding: 8px 4px !important; white-space: normal; line-height: 1.25;
-}
-@media (min-width: 768px) {
-  [class*="st-key-navbar"] div.stButton > button { font-size: 12px !important; padding: 9px 8px !important; }
-}
-[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] { gap: 8px; align-items: center; }
-.user-chip {
-  display: inline-block; background: #fff; border: 1px solid #e5e9f0; border-radius: 999px;
-  padding: 6px 14px; font-size: 12px; font-weight: 600; color: #334155;
+  font-size: 11px !important; padding: 7px 6px !important; min-height: 36px !important;
+  white-space: normal; line-height: 1.25;
 }
 
-/* ===== kartu ringkasan ===== */
-.kartu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
+/* ===== baris pengguna + tombol keluar kecil di kanan ===== */
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] { gap: 8px; align-items: center; }
+[class*="st-key-userbar"] > div[data-testid="stHorizontalBlock"] > div:last-child {
+  display: flex; justify-content: flex-end;
+}
+[class*="st-key-userbar"] div.stButton > button {
+  min-height: 34px !important; padding: 5px 12px !important; font-size: 12px !important;
+}
+.user-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 999px;
+  padding: 5px 13px; font-size: 12px; font-weight: 600; color: #334155;
+}
+
+/* ===== kartu ringkasan (font dikecilkan, minimalis) ===== */
+.kartu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
 .kartu {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; padding: 14px;
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; padding: 11px 12px;
   box-shadow: 0 1px 3px rgba(15,23,42,.05); text-align: center;
 }
 .kartu p { margin: 0; }
 .kartu-lebar { grid-column: 1 / -1; }
-.k-judul { font-size: 11px; font-weight: 700; letter-spacing: .03em; color: #64748b; text-transform: uppercase; }
-.k-nilai { margin-top: 6px; font-size: 20px; font-weight: 800; color: #0f172a; }
-.k-besar { font-size: 22px; color: #0f172a; }
-.k-foot { margin-top: 6px; font-size: 11px; color: #64748b; }
-.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.mini { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 10px; padding: 8px 10px; text-align: left; }
-.mini-l { font-size: 10px; color: #64748b; font-weight: 600; }
-.mini-v { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
-@media (min-width: 768px) {
-  .k-besar { font-size: 28px; } .k-nilai { font-size: 22px; }
-}
+.k-judul { font-size: 10px; font-weight: 600; letter-spacing: .05em; color: #7b8aa0; text-transform: uppercase; }
+.k-nilai { margin-top: 5px; font-size: 17px; font-weight: 800; color: #0f172a; }
+.k-besar { font-size: 19px; }
+.k-foot { margin-top: 5px; font-size: 10px; color: #8494a7; }
+.k-foot b { color: #475569; }
+.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 9px; }
+.mini { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 10px; padding: 7px 9px; text-align: left; }
+.mini-l { font-size: 9.5px; color: #7b8aa0; font-weight: 600; }
+.mini-v { font-size: 12px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+@media (min-width: 768px) { .k-besar { font-size: 23px; } .k-nilai { font-size: 19px; } }
 @media (max-width: 768px) {
-  .kartu { padding: 12px; }
-  .k-nilai { font-size: 18px; } .k-besar { font-size: 21px; }
+  .kartu { padding: 10px; }
+  .k-nilai { font-size: 16px; } .k-besar { font-size: 18px; }
 }
 
-/* ===== baris riwayat ===== */
+/* ===== baris riwayat: tombol edit/hapus kecil, rata kanan ===== */
+[class*="st-key-row_"] { margin-bottom: 10px; }
 .rowinfo {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 10px 12px;
-  margin-bottom: 8px; font-size: 12px;
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 12px;
+  padding: 9px 11px; margin-bottom: 4px; font-size: 12px;
 }
-.rowtop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.rowtitle { font-weight: 700; color: #0f172a; font-size: 13px; }
-.rowamt { font-weight: 800; white-space: nowrap; font-size: 13px; }
-.rowmeta { color: #64748b; font-size: 11px; margin-top: 3px; overflow-wrap: anywhere; }
+.rowtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.rowtitle { font-weight: 700; color: #0f172a; font-size: 12.5px; }
+.rowamt { font-weight: 800; white-space: nowrap; font-size: 12.5px; }
+.rowmeta { color: #64748b; font-size: 10.5px; margin-top: 3px; overflow-wrap: anywhere; }
 .rowid { color: #b45309; font-weight: 700; }
-.rmb { color: #dc2626; font-size: 10px; font-weight: 600; }
+.rmb { color: #dc2626; font-size: 9.5px; font-weight: 600; }
 [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] { gap: 6px; align-items: center; }
 [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(2),
-[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(3) { flex: 0 0 42px !important; width: 42px !important; min-width: 42px !important; }
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(3) {
+  flex: 0 0 36px !important; width: 36px !important; min-width: 36px !important;
+}
 [class*="st-key-row_"] div.stButton > button {
   background: #f8fafc !important; border: 1px solid #e2e8f0 !important; color: #475569 !important;
-  min-height: 40px !important; border-radius: 10px !important; box-shadow: none !important; padding: 4px !important;
+  min-width: 36px !important; min-height: 36px !important; width: 36px !important;
+  padding: 0 !important; border-radius: 10px !important; font-size: 14px !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+}
+@media (max-width: 768px) {
+  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:first-child { flex: 1 1 100%; }
+  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(2) { margin-left: auto; }
+  .rowamt { font-size: 12px; }
 }
 
 /* ===== judul section ===== */
-.sec-title { color: #7f1d1d; font-weight: 700; font-size: 15px; margin: 0 0 10px 0; padding-left: 10px; border-left: 3px solid #7f1d1d; }
-.sub-title { color: #0f172a; font-weight: 700; font-size: 13px; margin: 12px 0 6px 0; }
-.edit-title { color: #7f1d1d; font-weight: 700; font-size: 12px; margin: 0 0 8px 0; }
+.sec-title {
+  color: #7f1d1d; font-weight: 700; font-size: 14px; margin: 0 0 9px 0;
+  padding-left: 9px; border-left: 3px solid #7f1d1d;
+}
+.sub-title { color: #0f172a; font-weight: 700; font-size: 12px; margin: 10px 0 5px 0; }
+.edit-title { color: #7f1d1d; font-weight: 700; font-size: 11.5px; margin: 0 0 8px 0; }
 
 /* ===== formulir & input ===== */
-[data-testid="stForm"] { background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
-label[data-testid="stWidgetLabel"] p { font-size: 12px !important; font-weight: 600 !important; color: #334155 !important; }
+[data-testid="stForm"] {
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 14px;
+  padding: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.05);
+}
+label[data-testid="stWidgetLabel"] p { font-size: 11.5px !important; font-weight: 600 !important; color: #334155 !important; }
 [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input,
 [data-testid="stSelectbox"] > div > div, [data-testid="stTextArea"] textarea {
   background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+}
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input {
+  padding: 5px 10px; font-size: 12.5px;
 }
 [data-testid="stTextInput"] input:focus, [data-testid="stNumberInput"] input:focus,
 [data-testid="stDateInput"] input:focus, [data-testid="stSelectbox"] > div > div:focus-within {
   border-color: #7f1d1d; box-shadow: 0 0 0 3px rgba(127,29,29,.08);
 }
-.stTabs [data-baseweb="tab"] { font-size: 12px !important; padding: 8px 12px !important; }
+.stTabs [data-baseweb="tab"] { font-size: 11.5px !important; padding: 7px 10px !important; }
+[data-testid="stCaptionContainer"] { font-size: 11px !important; color: #64748b !important; }
 
 /* ===== chip wallet & peringatan ===== */
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; }
 .chip {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 999px; padding: 6px 13px;
-  font-size: 12px; display: inline-flex; gap: 6px; align-items: center; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  background: #fff; border: 1px solid #e5e9f0; border-radius: 999px; padding: 5px 12px;
+  font-size: 11.5px; display: inline-flex; gap: 6px; align-items: center;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
 }
 .chip-l { color: #64748b; font-weight: 600; }
 .chip-v { font-weight: 700; }
-.warnbox { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 13px; border-radius: 10px; margin: 8px 0; font-size: 12px; }
+.warnbox {
+  background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
+  padding: 9px 12px; border-radius: 10px; margin: 8px 0; font-size: 11.5px;
+}
 [data-testid="stAlert"] { border-radius: 10px; }
+[data-testid="stAlert"] p, [data-testid="stAlert"] div { font-size: 12px !important; }
 
 /* ===== empty state ===== */
-.empty-state { text-align: center; background: #fff; border: 1px dashed #e2e8f0; border-radius: 14px; padding: 24px 16px; margin: 12px 0; }
-.empty-emo { font-size: 30px; margin-bottom: 6px; }
-.empty-title { font-weight: 700; color: #0f172a; font-size: 14px; }
-.empty-sub { color: #64748b; font-size: 12px; margin-top: 4px; }
+.empty-state {
+  text-align: center; background: #fff; border: 1px dashed #e2e8f0;
+  border-radius: 14px; padding: 20px 14px; margin: 10px 0;
+}
+.empty-emo { font-size: 26px; margin-bottom: 5px; }
+.empty-title { font-weight: 700; color: #0f172a; font-size: 13px; }
+.empty-sub { color: #64748b; font-size: 11px; margin-top: 3px; }
 
-[role="radiogroup"] > label { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:6px 12px; font-size:12px; }
-@media (max-width:768px){ .rowtop{flex-wrap:wrap;} .rowamt{font-size:12px;} }
+/* ===== radio pill (menu Tambah) ===== */
+[role="radiogroup"] { gap: 6px; flex-wrap: wrap; }
+[role="radiogroup"] > label {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+  padding: 5px 11px; font-size: 11.5px; margin: 0;
+}
+[role="radiogroup"] > label:has(input:checked) { background: #7f1d1d; color: #fff; border-color: #7f1d1d; }
 
 /* ===== grafik ===== */
 [data-testid="stPlotlyChart"] { max-width: 100%; }
@@ -558,20 +604,19 @@ def balance_check(df_t, df_a, df_u, as_of=None):
 ss.setdefault('auth_stage', 0)
 ss.setdefault('login_user', None)
 
-TITLE_HTML = ("<div style='text-align:center; margin:30px 0 14px 0;'>"
-              "<p style='font-size:20px; font-weight:bold; color:#8B0000; margin:0;'>Informasi Keuangan Keluarga</p>"
-              "<p style='font-size:11px; color:#888; letter-spacing:1px; margin:2px 0 0 0;'>HARUS CATAT SETIAP SAAT</p>"
-              "</div>")
+TITLE_HTML = ("<div class='brand-head' style='margin-top:12px;'>"
+              "<div class='brand-kicker'>BUKU KAS KELUARGA</div>"
+              "<div class='brand-title'>Informasi Keuangan Keluarga</div>"
+              "<div class='brand-sub'>Catat setiap pemasukan & pengeluaran keluarga</div></div>")
 
 if ss.auth_stage < 3:
     st.markdown(TITLE_HTML, unsafe_allow_html=True)
 
     if ss.auth_stage == 0:
         st.markdown(
-            "<div style='max-width:480px; margin:0 auto 18px auto; padding:14px 18px;"
-            "background:linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));"
-            "border-left:3px solid #8B0000; border-radius:10px;'>"
-            "<p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; opacity:.9;'>"
+            "<div style='margin:0 auto 14px auto; padding:11px 14px; background:#fff; border:1px solid #e5e9f0;"
+            "border-left:3px solid #7f1d1d; border-radius:10px;'>"
+            "<p style='margin:0; font-size:12px; line-height:1.6; color:#475569; font-style:italic;'>"
             "\"Cari uang yang banyak, simpan yang banyak, pakai seperlunya. "
             "Semoga lekas uangmu bisa bekerja untukmu.\"</p></div>",
             unsafe_allow_html=True)
@@ -627,16 +672,16 @@ is_admin = (me == ADMIN)
 
 st.markdown(
     "<link href='https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap' rel='stylesheet'>"
-    "<div style='text-align:center; margin:4px 0 14px;'>"
-    "<div style='font-size:10px; letter-spacing:.2em; color:#7f1d1d; font-weight:700;'>BUKU KAS KELUARGA</div>"
-    "<div style='font-size:22px; font-weight:800; color:#0f172a; margin-top:2px;'>Informasi Keuangan Keluarga</div>"
-    "<div style='font-size:11px; color:#64748b; margin-top:2px;'>Catat transaksi, pantau harta, unduh laporan kapan saja</div>"
+    "<div class='brand-head'>"
+    "<div class='brand-kicker'>BUKU KAS KELUARGA</div>"
+    "<div class='brand-title'>Informasi Keuangan Keluarga</div>"
+    "<div class='brand-sub'>Catat transaksi, pantau harta, unduh laporan kapan saja</div>"
     "</div>", unsafe_allow_html=True)
 
 with st.container(key="userbar"):
-    cu1, cu2 = st.columns([5, 2])
+    cu1, cu2 = st.columns([3.4, 1])
     cu1.markdown(f"<div class='user-chip'>👤 {E(me)}</div>", unsafe_allow_html=True)
-    if cu2.button("🚪 Keluar", key="btn_logout", use_container_width=True):
+    if cu2.button("🚪 Keluar", key="btn_logout", use_container_width=False, help="Keluar dari sesi ini"):
         ss.clear()
         st.rerun()
 
@@ -1361,11 +1406,11 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
         with st.container(key=f"row_{kind}_{id_}"):
             c1, c2, c3 = st.columns([6, 1, 1])
             c1.markdown(info_fn(r), unsafe_allow_html=True)
-            if c2.button("📝", key=f"be_{kind}_{id_}", use_container_width=True):
+            if c2.button("📝", key=f"be_{kind}_{id_}", use_container_width=True, help="Edit"):
                 ss[ek] = None if ss[ek] == id_ else id_
                 ss[dk] = None
                 st.rerun()
-            if c3.button("🗑️", key=f"bd_{kind}_{id_}", use_container_width=True):
+            if c3.button("🗑️", key=f"bd_{kind}_{id_}", use_container_width=True, help="Hapus"):
                 ss[dk] = None if ss[dk] == id_ else id_
                 ss[ek] = None
                 st.rerun()
@@ -1460,7 +1505,7 @@ def view_rekap():
         return
     dfp = in_range(df_t, s, e)
     tm, tk = total(dfp, jenis='Pemasukan'), total(dfp, jenis='Pengeluaran')
-    st.markdown(f"<div style='padding:5px 0; font-size:12px; border-bottom:1px solid #8883; margin-bottom:10px;'>"
+    st.markdown(f"<div style='padding:5px 0; font-size:11px; border-bottom:1px solid #8883; margin-bottom:10px;'>"
                 f"🟢 <b>Masuk:</b> <span style='color:#2e7d32;'>{rp(tm)}</span> | "
                 f"🔴 <b>Keluar:</b> <span style='color:#c62828;'>{rp(tk)}</span> | "
                 f"<b>Net:</b> {rp(tm - tk)}</div>", unsafe_allow_html=True)
@@ -1472,7 +1517,7 @@ def view_rekap():
         else:
             g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
             for w_, r in g.iterrows():
-                st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>{E(w_)}</b>: <span style='color:#2e7d32;'>"
+                st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>{E(w_)}</b>: <span style='color:#2e7d32;'>"
                             f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:#c62828;'>"
                             f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
     with t2:
@@ -1482,7 +1527,7 @@ def view_rekap():
             g = dfp.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
             for r in g.itertuples(index=False):
                 col = "#2e7d32" if r.jenis == 'Pemasukan' else "#c62828"
-                st.markdown(f"<p style='margin:0; font-size:12px;'>• [{r.jenis[:3]}] {E(r.kategori)}: "
+                st.markdown(f"<p style='margin:0; font-size:11px;'>• [{r.jenis[:3]}] {E(r.kategori)}: "
                             f"<b style='color:{col};'>{rp(r.jumlah)}</b></p>", unsafe_allow_html=True)
             subtitle("📊 Tren Pengeluaran")
             dk = dfp[dfp['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
@@ -1501,9 +1546,9 @@ def view_rekap():
                 st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
     with t3:
         dfe = dfp[dfp['jenis'] == 'Pengeluaran'] if not dfp.empty else dfp
-        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Reimburse (Ya):</b> <b style='color:#c62828;'>"
+        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Reimburse (Ya):</b> <b style='color:#c62828;'>"
                     f"{rp(total(dfe, reimburse='Ya'))}</b></p>"
-                    f"<p style='margin:0; font-size:12px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
+                    f"<p style='margin:0; font-size:11px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
                     unsafe_allow_html=True)
     with t4:
         p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
@@ -1518,9 +1563,9 @@ def view_rekap():
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
                               paper_bgcolor='rgba(0,0,0,0)')
             st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
-        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
-                    f"<p style='margin:0; font-size:12px;'>• <b>Total Utang:</b> <span style='color:#c62828;'>{rp(p['utang'])}</span></p>"
-                    f"<p style='margin:0; font-size:12px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
+        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
+                    f"<p style='margin:0; font-size:11px;'>• <b>Total Utang:</b> <span style='color:#c62828;'>{rp(p['utang'])}</span></p>"
+                    f"<p style='margin:0; font-size:11px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
         exp = balance_check(df_t, df_a, df_u, as_of=e)
         if exp == p['net']:
             st.success("✅ Seimbang: Harta bersih = Pemasukan − Pengeluaran + Penyesuaian Aset − Utang Lama.")
@@ -1555,7 +1600,7 @@ def view_wallet():
         st.markdown("<div class='chips'>" + "".join(chip(k, -v) for k, v in aktif.items()) + "</div>", unsafe_allow_html=True)
     else:
         st.caption("Tidak ada utang berjalan. 🎉")
-    st.markdown(f"<div style='margin-top:10px; font-size:12px;'><b>Total Harta:</b> {rp(pos['harta'])} &nbsp;|&nbsp; "
+    st.markdown(f"<div style='margin-top:10px; font-size:11px;'><b>Total Harta:</b> {rp(pos['harta'])} &nbsp;|&nbsp; "
                 f"<b>Harta Bersih:</b> {rp(pos['net'])}</div>", unsafe_allow_html=True)
 
 
