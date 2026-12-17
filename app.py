@@ -926,15 +926,20 @@ def build_pdf(s, e, show_user, label):
     def pct_color(txt, invert):
         if txt == "N/A":
             return GREY
-        v = float(txt.replace('%', '').replace('+', ''))
+        try:
+            v = float(txt.replace('%', '').replace('+', ''))
+        except (TypeError, ValueError):
+            return GREY
         good = (v <= 0) if invert else (v >= 0)
         return GREEN if good else RED
 
     def kat_table(jenis, judul):
         section(judul)
-        kats = sorted(set(d[d['jenis'] == jenis]['kategori'].unique().tolist() if not d.empty else []
-                          for d in (d_cur, d_prev, d_ly)).__class__(
-            k for d in (d_cur, d_prev, d_ly) if not d.empty for k in d[d['jenis'] == jenis]['kategori'].unique()))
+        kats = sorted({
+            k for d in (d_cur, d_prev, d_ly)
+            if not d.empty
+            for k in d.loc[d['jenis'] == jenis, 'kategori'].dropna().astype(str).unique()
+        })
         if not kats:
             story.append(P("Tidak ada data.", ps()))
             return
@@ -1070,7 +1075,10 @@ def view_unduh():
     with b2:
         if st.button("🔴 Siapkan PDF", use_container_width=True, key="prep_pdf"):
             with st.spinner("Membuat PDF..."):
-                ss['pdf_file'] = (sig, build_pdf(s, e, SHOW_USER, scope_label(scope)))
+                try:
+                    ss['pdf_file'] = (sig, build_pdf(s, e, SHOW_USER, scope_label(scope)))
+                except Exception as ex:  # noqa: BLE001
+                    st.error(f"❌ Gagal membuat PDF: {ex}")
         f = ss.get('pdf_file')
         if f and f[0] == sig:
             st.download_button("⬇️ Unduh File PDF", f[1], file_name=base + ".pdf", key="dl_pdf",
