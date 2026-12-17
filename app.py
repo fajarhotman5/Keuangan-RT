@@ -11,7 +11,7 @@ from reportlab.lib import colors
 from reportlab.pdfgen import canvas
 
 # --- CONFIG & STYLING ---
-st.set_page_config(page_title="Keuangan Kei", page_icon="💰", layout="centered")
+st.set_page_config(page_title="Keuangan Keluarga", page_icon="💰", layout="centered")
 
 st.markdown("""
     <style>
@@ -387,7 +387,7 @@ elif st.session_state.menu_aktif == 'unduh':
 
                 story.append(Paragraph(f"Waktu Cetak: {waktu_cetak}", meta_style))
                 story.append(Spacer(1, 8))
-                story.append(Paragraph("LAPORAN MUTASI KEUANGAN KEI", title_style))
+                story.append(Paragraph("LAPORAN MUTASI KEUANGAN KELUARGA", title_style))
                 story.append(Paragraph(f"Periode: {tgl_awal.strftime('%d-%m-%Y')} s/d {tgl_akhir.strftime('%d-%m-%Y')}", sub_style))
 
                 # ── RINGKASAN UTAMA ──
