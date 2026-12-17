@@ -57,26 +57,32 @@ AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
 BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 BRAND_PALETTE = ['#7f1d1d', '#b45309', '#1d4ed8', '#111827', '#92610a', '#1e3a8a']
+DARK_PALETTE = ['#f28b8b', '#fbbf24', '#93c5fd', '#c8d3e0', '#f0c35c', '#bfdbfe']
 DARK_CSS = """
 :root{
-  --bg:#0e1319; --card:#18212c; --card2:#1f2937; --line:#2a3543; --line-soft:#222c38;
-  --ink:#e8edf4; --muted:#9aa8ba; --faint:#6b7a8d;
-  --red:#e05a5a; --red-2:#ef7474; --red-soft:#2a1d20;
-  --gold:#d9a83c; --gold-2:#e6bd58; --gold-soft:#2a2416;
-  --blue:#7ea6f8; --blue-2:#9dbcfa; --blue-soft:#17233a;
+  --bg:#101a29; --card:#18263a; --card2:#21344e; --line:#2d405c; --line-soft:#263850;
+  --ink:#ffffff; --muted:#c8d3e0; --faint:#8ea0b8;
+  --red:#f28b8b; --red-2:#f87171; --red-soft:#33202a;
+  --gold:#f0c35c; --gold-2:#fbbf24; --gold-soft:#2e2a18;
+  --blue:#93c5fd; --blue-2:#bfdbfe; --blue-soft:#1a2a47;
   --black:#0b0f14;
-  --hero:#000000; --hero-ink:#ffffff; --hero-muted:#98a5b5; --hero-tile:rgba(255,255,255,.07);
+  --hero:#1a2a47; --hero-ink:#ffffff; --hero-muted:#c8d3e0; --hero-tile:#243654;
 }
 [data-testid="stAppViewContainer"]{background:var(--bg) !important;}
+[data-testid="stMarkdownContainer"]{color:var(--ink) !important;}
+[data-testid="stMarkdownContainer"] p{color:inherit;}
 [data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stDateInput"] input,
 [data-testid="stSelectbox"] > div > div,[data-testid="stTextArea"] textarea{
   background:var(--card2) !important; color:var(--ink) !important; border-color:var(--line) !important;}
 [data-testid="stSelectbox"] [role="listbox"],[data-testid="stSelectbox"] ul{background:var(--card2) !important; color:var(--ink) !important;}
+[data-testid="stTextInput"] input::placeholder,[data-testid="stNumberInput"] input::placeholder{color:var(--faint) !important;}
+[data-testid="stSelectbox"] *{color:var(--ink) !important;}
 [data-testid="stAlert"]{background:var(--card2) !important; color:var(--ink) !important; border:1px solid var(--line) !important;}
 .stTabs [data-baseweb="tab-list"]{background:var(--card); border-radius:12px; padding:3px;}
-.warnbox{background:var(--red-soft)!important; border-color:var(--line)!important; color:#fca5a5!important;}
-[data-testid="stHorizontalBlock"] div.stButton>button{background:var(--card)!important; color:var(--ink)!important;}
-hr{border-color:var(--line)!important;}
+.stTabs [data-baseweb="tab"]{color:var(--muted) !important;}
+.warnbox{background:var(--red-soft) !important; border-color:var(--line) !important; color:#fca5a5 !important;}
+[data-testid="stHorizontalBlock"] div.stButton>button{background:var(--card) !important; color:var(--ink) !important;}
+hr{border-color:var(--line) !important;}
 """
 
 PAGE = 30                                   # jumlah baris riwayat per halaman (supaya cepat)
@@ -97,19 +103,21 @@ def today_wib():
 st.markdown("""
 <style>
 :root{
-  --bg:#f3f5f9; --card:#ffffff; --card2:#f6f8fb; --line:#e5e9f0; --line-soft:#eef1f6;
-  --ink:#111827; --muted:#5f6b7d; --faint:#94a3b8;
-  --red:#7f1d1d; --red-2:#991b1b; --red-soft:#fdf3f3;
-  --gold:#92610a; --gold-2:#b45309; --gold-soft:#fdf8ec;
-  --blue:#1d4ed8; --blue-2:#1e3a8a; --blue-soft:#eef4ff;
-  --black:#111827;
-  --hero:#111827; --hero-ink:#ffffff; --hero-muted:#aeb8c6; --hero-tile:rgba(255,255,255,.08);
+  --bg:#ffffff; --card:#ffffff; --card2:#f6f8fa; --line:#e5e7eb; --line-soft:#eef1f4;
+  --ink:#0b0f14; --muted:#3f4854; --faint:#6b7280;
+  --red:#7f1d1d; --red-2:#991b1b; --red-soft:#f6ecec;
+  --gold:#92610a; --gold-2:#a16207; --gold-soft:#f7f1e2;
+  --blue:#1d4ed8; --blue-2:#1e3a8a; --blue-soft:#eaf1fd;
+  --black:#0b0f14;
+  --hero:#ffffff; --hero-ink:#0b0f14; --hero-muted:#3f4854; --hero-tile:#f6f8fa;
 }
 html, body, [data-testid="stAppViewContainer"], [data-testid="stMainBlockContainer"] {
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 html, body { max-width: 100%; overflow-x: hidden; }
 [data-testid="stAppViewContainer"] { background: var(--bg); }
+[data-testid="stMarkdownContainer"] { color: var(--ink); }
+[data-testid="stMarkdownContainer"] p { color: inherit; }
 .stApp a.element-header-anchor, a.element-header-anchor,
 [data-testid="stMarkdownContainer"] a.element-header-anchor { display: none !important; }
 h1,h2,h3,h4,h5,h6 { pointer-events: none !important; }
@@ -175,7 +183,7 @@ div[data-testid="stFormSubmitButton"] > button:hover {
 .kartu p { margin: 0; }
 .kartu-lebar { grid-column: 1 / -1; }
 .kartu.hero {
-  background: var(--hero) !important; border-color: var(--hero) !important;
+  background: var(--hero) !important; border: 1px solid var(--line) !important;
   color: var(--hero-ink); text-align: left; padding: 16px;
 }
 .k-judul { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
@@ -259,7 +267,7 @@ label[data-testid="stWidgetLabel"] p { font-size: 11.5px !important; font-weight
 }
 .chip-l { color: var(--muted); font-weight: 600; }
 .chip-v { font-weight: 700; }
-.warnbox { background: var(--red-soft); border: 1px solid #fecaca; color: #b91c1c; padding: 9px 12px; border-radius: 10px; margin: 8px 0; font-size: 11.5px; }
+.warnbox { background: var(--red-soft); border: 1px solid #fecaca; color: var(--red); padding: 9px 12px; border-radius: 10px; margin: 8px 0; font-size: 11.5px; }
 [data-testid="stAlert"] { border-radius: 10px; }
 [data-testid="stAlert"] p, [data-testid="stAlert"] div { font-size: 12px !important; }
 
@@ -1247,8 +1255,8 @@ def info_tx(r):
 
 
 def info_tf(r):
-    return info_box(f"<span style='color:#b91c1c;'>{E(r['dari_wallet'])}</span> → "
-                    f"<span style='color:#1d4ed8;'>{E(r['ke_wallet'])}</span>", rp(r['jumlah']),
+    return info_box(f"<span style='color:var(--red);'>{E(r['dari_wallet'])}</span> → "
+                    f"<span style='color:var(--blue);'>{E(r['ke_wallet'])}</span>", rp(r['jumlah']),
                     f"📅 {r['tanggal'].strftime('%d-%m-%Y')}{who_html(r)} | "
                     f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_transfer'])
 
@@ -1496,15 +1504,15 @@ def view_riwayat():
         nc = "#b45309" if tm - tk >= 0 else "#b91c1c"
         box.markdown(
             "<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 8px 2px;'>"
-            f"<span style='white-space:nowrap;'><span style='color:#888;'>Masuk</span> <b style='color:#b45309;'>{rp(tm)}</b></span>"
-            f"<span style='white-space:nowrap;'><span style='color:#888;'>Keluar</span> <b style='color:#b91c1c;'>{rp(tk)}</b></span>"
-            f"<span style='white-space:nowrap;'><span style='color:#888;'>Net</span> <b style='color:{nc};'>{rp(tm - tk)}</b></span></div>",
+            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Masuk</span> <b style='color:var(--gold-2);'>{rp(tm)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Keluar</span> <b style='color:var(--red);'>{rp(tk)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Net</span> <b style='color:{nc};'>{rp(tm - tk)}</b></span></div>",
             unsafe_allow_html=True)
         render_list("tx", x, 'id_transaksi', 'transaksi', info_tx, edit_tx, "transaksi")
     elif sub == "🔄 Transfer":
         x, box = filter_block("tf", df_tf, ['dari_wallet', 'ke_wallet', 'keterangan'], "🔍 Cari Wallet / Keterangan:")
-        box.markdown(f"<div style='text-align:right; font-size:11px; padding:4px 2px 8px 2px;'><span style='color:#888;'>Total</span> "
-                     f"<b style='color:#b45309;'>{rp(total(x))}</b></div>", unsafe_allow_html=True)
+        box.markdown(f"<div style='text-align:right; font-size:11px; padding:4px 2px 8px 2px;'><span style='color:var(--muted);'>Total</span> "
+                     f"<b style='color:var(--gold-2);'>{rp(total(x))}</b></div>", unsafe_allow_html=True)
         render_list("tf", x, 'id_transfer', 'transfer', info_tf, edit_tf, "transfer")
     elif sub == "🪙 Aset":
         x, box = filter_block("aset", df_a, ['jenis_aset', 'aksi', 'keterangan', 'wallet'], "🔍 Cari Aset / Keterangan:")
@@ -1540,9 +1548,9 @@ def view_rekap():
         return
     dfp = in_range(df_t, s, e)
     tm, tk = total(dfp, jenis='Pemasukan'), total(dfp, jenis='Pengeluaran')
-    st.markdown(f"<div style='padding:5px 0; font-size:11px; border-bottom:1px solid #8883; margin-bottom:10px;'>"
-                f"🟢 <b>Masuk:</b> <span style='color:#b45309;'>{rp(tm)}</span> | "
-                f"🔴 <b>Keluar:</b> <span style='color:#b91c1c;'>{rp(tk)}</span> | "
+    st.markdown(f"<div style='padding:5px 0; font-size:11px; border-bottom:1px solid var(--line); margin-bottom:10px;'>"
+                f"🟢 <b>Masuk:</b> <span style='color:var(--gold-2);'>{rp(tm)}</span> | "
+                f"🔴 <b>Keluar:</b> <span style='color:var(--red);'>{rp(tk)}</span> | "
                 f"<b>Net:</b> {rp(tm - tk)}</div>", unsafe_allow_html=True)
 
     t1, t2, t3, t4 = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse", "🏦 Harta & Utang"])
@@ -1552,8 +1560,8 @@ def view_rekap():
         else:
             g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
             for w_, r in g.iterrows():
-                st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>{E(w_)}</b>: <span style='color:#b45309;'>"
-                            f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:#b91c1c;'>"
+                st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>{E(w_)}</b>: <span style='color:var(--gold-2);'>"
+                            f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:var(--red);'>"
                             f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
     with t2:
         if dfp.empty:
@@ -1572,7 +1580,7 @@ def view_rekap():
                 dk = dk.sort_values('jumlah', ascending=False)
                 dk['mini'] = dk['kategori'].apply(lambda t: t[:10] + "..." if len(t) > 12 else t)
                 fig = px.bar(dk, x='mini', y='jumlah', text='jumlah', color='kategori',
-                             color_discrete_sequence=BRAND_PALETTE)
+                             color_discrete_sequence=(DARK_PALETTE if ss.get("ui_dark") else BRAND_PALETTE))
                 fig.update_layout(xaxis_title=None, yaxis_title=None, margin=dict(t=5, b=25, l=5, r=5), height=240,
                                   showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
                                   font=dict(size=10, color=chart_ink()),
@@ -1583,7 +1591,7 @@ def view_rekap():
                 st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
     with t3:
         dfe = dfp[dfp['jenis'] == 'Pengeluaran'] if not dfp.empty else dfp
-        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Reimburse (Ya):</b> <b style='color:#b91c1c;'>"
+        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Reimburse (Ya):</b> <b style='color:var(--red);'>"
                     f"{rp(total(dfe, reimburse='Ya'))}</b></p>"
                     f"<p style='margin:0; font-size:11px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
                     unsafe_allow_html=True)
@@ -1595,13 +1603,13 @@ def view_rekap():
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
             fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
-                         color_discrete_sequence=BRAND_PALETTE[:4])
+                         color_discrete_sequence=(DARK_PALETTE if ss.get("ui_dark") else BRAND_PALETTE)[:4])
             fig.update_traces(textinfo='percent+label', textfont=dict(size=10, color=chart_ink()))
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
                               paper_bgcolor='rgba(0,0,0,0)', font=dict(color=chart_ink()))
             st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
         st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
-                    f"<p style='margin:0; font-size:11px;'>• <b>Total Utang:</b> <span style='color:#b91c1c;'>{rp(p['utang'])}</span></p>"
+                    f"<p style='margin:0; font-size:11px;'>• <b>Total Utang:</b> <span style='color:var(--red);'>{rp(p['utang'])}</span></p>"
                     f"<p style='margin:0; font-size:11px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
         exp = balance_check(df_t, df_a, df_u, as_of=e)
         if exp == p['net']:
