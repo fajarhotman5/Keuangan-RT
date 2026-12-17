@@ -1,1049 +1,1515 @@
-import streamlit as st
-import pymysql
-import pandas as pd
+# ==============================================================================
+#  INFORMASI KEUANGAN KELUARGA  (Streamlit + TiDB Cloud)
+# ==============================================================================
 import io
-from datetime import datetime, timedelta
-import plotly.express as px
-from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib import colors
-from reportlab.pdfgen import canvas
+import re
+import html
+import queue
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, date, timedelta, timezone
+from xml.sax.saxutils import escape as xesc
 
-# --- CONFIG & STYLING ---
+import pandas as pd
+import pymysql
+import streamlit as st
+from dateutil.relativedelta import relativedelta
+
 st.set_page_config(page_title="Keuangan Keluarga", page_icon="💰", layout="centered")
+ss = st.session_state
+E = html.escape
 
+# ==============================================================================
+#  KONSTANTA (ubah di sini bila perlu)
+# ==============================================================================
+USERS = ["Fajar Hotman Manullang", "Wina Reaputri Siahaan", "Kei Elrodo Laguna Manullang"]
+ADMIN = "Keluarga"
+DEFAULT_OWNER = USERS[0]            # semua data lama otomatis menjadi milik Fajar
+SHORT = {u: u.split()[0] for u in USERS}
+ALL_VIEW = "Seluruh Keluarga"
+
+QUIZ = {
+    ADMIN: {"tanya": "Siapa saja keluargamu?",
+            "jawab": ["Fajar, Wina, dan Kei"]},
+    USERS[0]: {"tanya": "Siapa Fajar Hotman Manullang?",
+               "jawab": ["calon miliarder"]},
+    USERS[1]: {"tanya": "Siapa Wina Reaputri Siahaan?",
+               "jawab": ["Manusia ciptaan Tuhan"]},
+    USERS[2]: {"tanya": "Siapa Kei Elrodo Laguna Manullang?",
+               "jawab": ["anak Fajar Hotman Manullang dan Wina Reaputri Siahaan",
+                         "anak Fajar Hotman Manullang dan Wina Reputri Siahaan"]},
+}
+
+LIST_WALLET = ['Cash', 'Dana', 'Gopay', 'Jago', 'Mandiri', 'OVO', 'ShopeePay']
+BANK_WALLETS = ['Jago', 'Mandiri']          # masuk "Tabungan Bank"; sisanya masuk "Cash"
+KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jajan',
+                   'Listrik, Air & Internet', 'Belanja Bulanan', 'Hiburan, Kesehatan & Pendidikan',
+                   'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
+KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
+ALL_KAT = list(dict.fromkeys(KAT_PENGELUARAN + KAT_PEMASUKAN))
+JENIS_ASET = ['Emas', 'Investasi Lainnya']
+AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
+AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
+WALLET_OPT = LIST_WALLET + ['-']
+BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+PAGE = 30                                   # jumlah baris riwayat per halaman (supaya cepat)
+WIB = timezone(timedelta(hours=7))
+
+
+def now_wib():
+    return datetime.now(WIB)
+
+
+def today_wib():
+    return now_wib().date()
+
+
+# ==============================================================================
+#  CSS
+# ==============================================================================
 st.markdown("""
-    <style>
-    .stApp a.element-header-anchor, a.element-header-anchor, .stMarkdown a,
-    [data-testid="stMarkdownContainer"] a.element-header-anchor { display: none !important; }
-    h1, h2, h3, h4, h5, h6 { pointer-events: none !important; }
-    [data-testid="stAppDeployButton"] { display: none !important; }
-    [data-testid="stToolbar"] { display: none !important; }
-    [data-testid="stDecoration"] { display: none !important; }
-    [data-testid="stStatusWidget"] { display: none !important; }
-    footer { display: none !important; }
-    header { display: none !important; }
-    div.stButton > button {
-        background-color: #8B0000 !important;
-        color: #FFFFFF !important;
-        border: 1px solid #8B0000 !important;
-        border-radius: 6px !important;
-        padding: 4px 6px !important;
-        font-weight: bold !important;
-        font-size: 11px !important;
-        height: auto !important;
-        min-height: unset !important;
-    }
-    div.stButton > button:hover {
-        background-color: #000000 !important;
-        color: #FFD700 !important;
-        border-color: #FFD700 !important;
-    }
-    div[data-testid="stForm"] {
-        border: 1px solid #8B0000 !important;
-        border-radius: 10px;
-        padding: 12px;
-    }
-    .stTabs [data-baseweb="tab"] { font-size: 12px !important; padding: 8px 12px !important; }
-    label[data-testid="stWidgetLabel"] p { font-size: 12px !important; font-weight: bold; }
-    @media (max-width: 768px) {
-        div[data-testid="stForm"] { padding: 8px; }
-    }
-    [class*="st-key-txrow_"] div[data-testid="stHorizontalBlock"],
-    [class*="st-key-tfrow_"] div[data-testid="stHorizontalBlock"] {
-        flex-wrap: nowrap !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        gap: 4px !important;
-    }
-    [class*="st-key-txrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1),
-    [class*="st-key-tfrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
-        flex: 1 1 auto !important;
-        width: auto !important;
-        min-width: 0 !important;
-    }
-    [class*="st-key-txrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2),
-    [class*="st-key-txrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(3),
-    [class*="st-key-tfrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2),
-    [class*="st-key-tfrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(3) {
-        flex: 0 0 38px !important;
-        width: 38px !important;
-        min-width: 38px !important;
-    }
-    [class*="st-key-txrow_"] div.stButton > button,
-    [class*="st-key-tfrow_"] div.stButton > button {
-        padding: 4px 0 !important;
-        width: 100% !important;
-    }
-    [class*="st-key-txdates"] div[data-testid="stHorizontalBlock"],
-    [class*="st-key-tfdates"] div[data-testid="stHorizontalBlock"] {
-        flex-wrap: nowrap !important;
-        flex-direction: row !important;
-        gap: 6px !important;
-    }
-    [class*="st-key-txdates"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
-    [class*="st-key-tfdates"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-        flex: 1 1 0 !important;
-        width: auto !important;
-        min-width: 0 !important;
-    }
-    </style>
+<style>
+.stApp a.element-header-anchor, a.element-header-anchor, .stMarkdown a,
+[data-testid="stMarkdownContainer"] a.element-header-anchor { display:none !important; }
+h1,h2,h3,h4,h5,h6 { pointer-events:none !important; }
+[data-testid="stAppDeployButton"], [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"], footer, header { display:none !important; }
+
+div.stButton > button, div.stDownloadButton > button, div[data-testid="stFormSubmitButton"] > button {
+    background-color:#8B0000 !important; color:#FFFFFF !important; border:1px solid #8B0000 !important;
+    border-radius:6px !important; padding:4px 6px !important; font-weight:bold !important;
+    font-size:11px !important; height:auto !important; min-height:unset !important;
+}
+div.stButton > button:hover, div.stDownloadButton > button:hover,
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background-color:#000000 !important; color:#FFD700 !important; border-color:#FFD700 !important;
+}
+div[data-testid="stForm"] { border:1px solid #8B0000 !important; border-radius:10px; padding:12px; }
+.stTabs [data-baseweb="tab"] { font-size:12px !important; padding:8px 12px !important; }
+label[data-testid="stWidgetLabel"] p { font-size:12px !important; font-weight:bold; }
+@media (max-width:768px) { div[data-testid="stForm"] { padding:8px; } }
+
+/* ---- baris menu & bar pengguna: tetap satu baris di HP ---- */
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"],
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; gap:4px !important; align-items:center !important;
+}
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-navbar"] div.stButton > button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:5px 2px !important; }
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2) {
+    flex:0 0 96px !important; width:96px !important; min-width:96px !important;
+}
+
+/* ---- baris riwayat ---- */
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; align-items:center !important; gap:4px !important;
+}
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2),
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(3) {
+    flex:0 0 38px !important; width:38px !important; min-width:38px !important;
+}
+[class*="st-key-row_"] div.stButton > button { padding:4px 0 !important; width:100% !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; flex-direction:row !important; gap:6px !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
+}
+.rowinfo { padding:6px 2px; border-bottom:1px solid rgba(139,0,0,.12); font-size:12px; }
+.rowtop { display:flex; justify-content:space-between; gap:8px; }
+.rowtitle { font-weight:700; }
+.rowamt { font-weight:800; white-space:nowrap; }
+.rowmeta { color:#888; font-size:11px; }
+.rowid { color:#B8860B; font-weight:bold; }
+.rmb { color:#c62828; font-size:10px; }
+.edit-title { color:#B8860B; font-weight:bold; font-size:12px; margin:0 0 4px 0; }
+.sec-title { color:#8B0000; font-weight:bold; font-size:14px; margin:0 0 6px 0; }
+.sub-title { color:#8B0000; font-weight:bold; font-size:12px; margin:10px 0 4px 0; }
+.user-chip { font-size:12px; font-weight:600; padding:4px 2px; }
+.warnbox { background:rgba(198,40,40,.1); padding:8px; border-radius:6px; border:1px solid #c62828;
+           margin-bottom:8px; font-size:11px; color:#c62828; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.chip { padding:4px 10px; border-radius:20px; font-size:12px; display:inline-block; }
+
+/* ---- kartu informasi ---- */
+.kartu-wrap { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.kartu { flex:1 1 calc(50% - 8px); min-width:0; padding:9px 8px; border-radius:12px; text-align:center;
+         background:linear-gradient(160deg,#9b0000,#7a0000); border:1.5px solid #8B0000;
+         box-shadow:0 2px 6px rgba(0,0,0,.18); }
+.kartu-lebar { flex:1 1 100%; }
+.k-judul { margin:0; font-size:11px; font-weight:600; color:rgba(255,255,255,.9); letter-spacing:.3px; }
+.k-nilai { margin:3px 0 0 0; font-size:15px; font-weight:800; color:#FFFFFF; }
+.k-besar { font-size:19px; color:#FFD700; }
+.k-foot { margin:3px 0 0 0; font-size:10px; color:rgba(255,255,255,.78); }
+.mini-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:6px; margin-top:8px; }
+.mini { background:rgba(255,255,255,.10); border-radius:8px; padding:5px 4px; }
+.mini-l { font-size:10px; color:rgba(255,255,255,.78); }
+.mini-v { font-size:12px; font-weight:700; color:#FFFFFF; }
+</style>
 """, unsafe_allow_html=True)
 
-# --- DATABASE CONNECTION ---
-def get_connection(db_name="keuangan_rt"):
-    ca_data = st.secrets["db"]["ca_data"]
+
+# ==============================================================================
+#  UTILITAS UMUM
+# ==============================================================================
+def rp(x):
+    x = int(x)
+    return ("-" if x < 0 else "") + "Rp " + f"{abs(x):,}"
+
+
+def norm(s):
+    """Normalisasi jawaban: huruf kecil, tanpa tanda baca, tanpa kata 'dan'."""
+    s = re.sub(r"[^\w\s]", " ", str(s).lower())
+    return " ".join(w for w in s.split() if w != "dan")
+
+
+def with_val(options, val):
+    return options if val in options else list(options) + [val]
+
+
+def month_aligned(s, e):
+    """Jumlah bulan penuh bila rentang s..e persis awal-bulan s.d. akhir-bulan; selain itu None."""
+    if s.day != 1 or (e + timedelta(days=1)).day != 1 or e < s:
+        return None
+    return (e.year - s.year) * 12 + e.month - s.month + 1
+
+
+def comparison_periods(s, e):
+    """Periode terpilih, periode sebelumnya (panjang sama), dan periode yang sama tahun lalu."""
+    k = month_aligned(s, e)
+    if k:
+        prev_s = s - relativedelta(months=k)
+        prev_e = s - timedelta(days=1)
+        ly_s = s - relativedelta(years=1)
+        ly_e = ly_s + relativedelta(months=k) - timedelta(days=1)
+    else:
+        n = (e - s).days + 1
+        prev_e = s - timedelta(days=1)
+        prev_s = prev_e - timedelta(days=n - 1)
+        ly_s = s - relativedelta(years=1)
+        ly_e = e - relativedelta(years=1)
+    return (s, e), (prev_s, prev_e), (ly_s, ly_e)
+
+
+def label_period(s, e, br="<br/>"):
+    k = month_aligned(s, e)
+    if k:
+        if k == 1:
+            return f"{BLN[s.month - 1]} {s.year}"
+        if s.year == e.year:
+            return f"{BLN[s.month - 1]}-{BLN[e.month - 1]} {e.year}"
+        return f"{BLN[s.month - 1]} {s.year}-{BLN[e.month - 1]} {e.year}"
+    return f"{s.strftime('%d-%m-%Y')}{br}s/d {e.strftime('%d-%m-%Y')}"
+
+
+def in_range(df, start=None, end=None):
+    if df.empty:
+        return df
+    m = pd.Series(True, index=df.index)
+    if start is not None:
+        m &= df['tanggal'] >= start
+    if end is not None:
+        m &= df['tanggal'] <= end
+    return df[m]
+
+
+def total(df, col='jumlah', **eq):
+    if df.empty:
+        return 0
+    m = pd.Series(True, index=df.index)
+    for k, v in eq.items():
+        m &= (df[k] == v)
+    return int(df.loc[m, col].sum())
+
+
+# ==============================================================================
+#  DATABASE  (pool koneksi + cache -> jauh lebih cepat)
+# ==============================================================================
+DDL = [
+    """CREATE TABLE IF NOT EXISTS transaksi (
+        id_transaksi INT AUTO_INCREMENT PRIMARY KEY,
+        pengguna VARCHAR(60) NOT NULL DEFAULT 'Fajar Hotman Manullang',
+        jenis ENUM('Pemasukan','Pengeluaran') NOT NULL,
+        tanggal DATE NOT NULL,
+        wallet VARCHAR(30) NOT NULL,
+        kategori VARCHAR(50) NOT NULL,
+        jumlah BIGINT NOT NULL DEFAULT 0,
+        reimburse VARCHAR(10) NOT NULL DEFAULT 'Tidak',
+        keterangan TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS transfer (
+        id_transfer INT AUTO_INCREMENT PRIMARY KEY,
+        pengguna VARCHAR(60) NOT NULL DEFAULT 'Fajar Hotman Manullang',
+        tanggal DATE NOT NULL,
+        dari_wallet VARCHAR(30) NOT NULL,
+        ke_wallet VARCHAR(30) NOT NULL,
+        jumlah BIGINT NOT NULL DEFAULT 0,
+        keterangan TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS aset (
+        id_aset INT AUTO_INCREMENT PRIMARY KEY,
+        pengguna VARCHAR(60) NOT NULL,
+        tanggal DATE NOT NULL,
+        jenis_aset VARCHAR(30) NOT NULL,
+        aksi VARCHAR(30) NOT NULL,
+        wallet VARCHAR(30) NOT NULL DEFAULT '-',
+        jumlah BIGINT NOT NULL DEFAULT 0,
+        keterangan TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS utang (
+        id_utang INT AUTO_INCREMENT PRIMARY KEY,
+        pengguna VARCHAR(60) NOT NULL,
+        tanggal DATE NOT NULL,
+        pihak VARCHAR(80) NOT NULL,
+        aksi VARCHAR(20) NOT NULL,
+        wallet VARCHAR(30) NOT NULL DEFAULT '-',
+        jumlah BIGINT NOT NULL DEFAULT 0,
+        keterangan TEXT
+    )""",
+]
+
+
+def _cfg():
+    s = st.secrets["db"]
+    return {"host": s["host"], "user": s["user"], "password": s["password"],
+            "ca": s["ca_data"], "port": 4000, "dbname": "keuangan_rt"}
+
+
+def _connect(cfg, dbname=None):
     return pymysql.connect(
-        host=st.secrets["db"]["host"],
-        user=st.secrets["db"]["user"],
-        password=st.secrets["db"]["password"],
-        database=db_name,
-        port=4000,
-        ssl={'cadata': ca_data}
+        host=cfg["host"], user=cfg["user"], password=cfg["password"],
+        database=cfg["dbname"] if dbname is None else dbname, port=cfg["port"],
+        ssl={"cadata": cfg["ca"]}, charset="utf8mb4", autocommit=True,
+        connect_timeout=15, read_timeout=60, write_timeout=60,
     )
 
-@st.cache_resource
-def init_db():
-    conn = get_connection(db_name="sys")
-    with conn.cursor() as cursor:
-        cursor.execute("CREATE DATABASE IF NOT EXISTS keuangan_rt")
-        cursor.execute("USE keuangan_rt")
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS transaksi (
-                id_transaksi INT AUTO_INCREMENT PRIMARY KEY,
-                jenis ENUM('Pemasukan', 'Pengeluaran') NOT NULL,
-                tanggal DATE NOT NULL,
-                wallet VARCHAR(30) NOT NULL,
-                kategori VARCHAR(50) NOT NULL,
-                jumlah BIGINT NOT NULL DEFAULT 0,
-                reimburse VARCHAR(10) NOT NULL DEFAULT 'Tidak',
-                keterangan TEXT
-            )
-        """)
-        cursor.execute("SHOW COLUMNS FROM transaksi LIKE 'reimburse'")
-        if not cursor.fetchone():
-            cursor.execute("ALTER TABLE transaksi ADD COLUMN reimburse VARCHAR(10) NOT NULL DEFAULT 'Tidak' AFTER jumlah")
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS transfer (
-                id_transfer INT AUTO_INCREMENT PRIMARY KEY,
-                tanggal DATE NOT NULL,
-                dari_wallet VARCHAR(30) NOT NULL,
-                ke_wallet VARCHAR(30) NOT NULL,
-                jumlah BIGINT NOT NULL DEFAULT 0,
-                keterangan TEXT
-            )
-        """)
-    conn.commit()
+
+def _init_schema(cfg):
+    try:
+        conn = _connect(cfg)
+    except pymysql.err.OperationalError as ex:
+        if ex.args and ex.args[0] == 1049:          # database belum ada
+            c0 = _connect(cfg, "sys")
+            with c0.cursor() as cur:
+                cur.execute(f"CREATE DATABASE IF NOT EXISTS {cfg['dbname']}")
+            c0.close()
+            conn = _connect(cfg)
+        else:
+            raise
+    with conn.cursor() as cur:
+        for ddl in DDL:
+            cur.execute(ddl)
+        cur.execute("SHOW COLUMNS FROM transaksi LIKE 'reimburse'")
+        if not cur.fetchone():
+            cur.execute("ALTER TABLE transaksi ADD COLUMN reimburse VARCHAR(10) NOT NULL DEFAULT 'Tidak'")
+        for tb in ("transaksi", "transfer"):        # migrasi: data lama -> milik Fajar
+            cur.execute(f"SHOW COLUMNS FROM {tb} LIKE 'pengguna'")
+            if not cur.fetchone():
+                cur.execute(f"ALTER TABLE {tb} ADD COLUMN pengguna VARCHAR(60) NOT NULL "
+                            f"DEFAULT '{DEFAULT_OWNER}'")
     conn.close()
 
-init_db()
 
-# --- LOGIN ---
-if 'logged_in' not in st.session_state:
-    st.session_state.logged_in = False
+class DB:
+    """Pool koneksi kecil yang dipakai ulang (membuka koneksi TLS baru itu mahal)."""
 
-if not st.session_state.logged_in:
-    st.markdown(
-        "<div style='text-align:center; margin: 40px 0 20px 0;'>"
-        "<p style='font-size:20px; font-weight:bold; color:#8B0000;'>Informasi Keuangan Keluarga</p>"
-        "<p style='font-size:11px; color:#888; letter-spacing:1px;'>HARUS CATAT SETIAP SAAT</p>"
-        "</div>",
-        unsafe_allow_html=True
+    def __init__(self, cfg, size=4):
+        self.cfg, self.size, self.created = cfg, size, 0
+        self.pool = queue.Queue()
+        self.lock = threading.Lock()
+
+    def _acquire(self):
+        try:
+            return self.pool.get_nowait()
+        except queue.Empty:
+            pass
+        make = False
+        with self.lock:
+            if self.created < self.size:
+                self.created += 1
+                make = True
+        if make:
+            try:
+                return _connect(self.cfg)
+            except Exception:
+                with self.lock:
+                    self.created -= 1
+                raise
+        return self.pool.get(timeout=30)
+
+    def _discard(self, conn):
+        try:
+            conn.close()
+        except Exception:
+            pass
+        with self.lock:
+            self.created -= 1
+
+    @staticmethod
+    def _is_conn_error(ex):
+        if isinstance(ex, (pymysql.err.InterfaceError, OSError, EOFError)):
+            return True
+        return bool(ex.args) and ex.args[0] in (0, 2003, 2006, 2013, 2014, 2055)
+
+    def run(self, sql, params=None, fetch=False):
+        last = None
+        for _ in range(2):
+            conn = self._acquire()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    if fetch:
+                        res = ([d[0] for d in cur.description], list(cur.fetchall()))
+                    else:
+                        res = cur.rowcount
+                self.pool.put(conn)
+                return res
+            except Exception as ex:                     # noqa: BLE001
+                if self._is_conn_error(ex):
+                    self._discard(conn)                 # koneksi putus -> coba sekali lagi
+                    last = ex
+                    continue
+                self.pool.put(conn)
+                raise
+        raise last
+
+    def fetch_df(self, sql, params=None):
+        cols, rows = self.run(sql, params, fetch=True)
+        return pd.DataFrame(rows, columns=cols)
+
+    def execute(self, sql, params=None):
+        return self.run(sql, params, fetch=False)
+
+
+@st.cache_resource(show_spinner="Menyiapkan database...")
+def get_db():
+    cfg = _cfg()
+    _init_schema(cfg)
+    return DB(cfg)
+
+
+def _clean(df, texts):
+    df = df.copy()
+    df['tanggal'] = df['tanggal'].apply(lambda x: x if isinstance(x, date) else pd.to_datetime(x).date())
+    df['jumlah'] = pd.to_numeric(df['jumlah'], errors='coerce').fillna(0).astype('int64')
+    for c in texts:
+        df[c] = df[c].fillna('').astype(str)
+    return df
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def load_data(scope):
+    """Satu kali muat untuk 4 tabel (paralel) lalu di-cache sampai ada perubahan data."""
+    db = get_db()
+    ph = ",".join(["%s"] * len(scope))
+    params = list(scope)
+    qs = [
+        f"SELECT id_transaksi, pengguna, jenis, tanggal, wallet, kategori, jumlah, reimburse, keterangan "
+        f"FROM transaksi WHERE pengguna IN ({ph}) ORDER BY tanggal DESC, id_transaksi DESC",
+        f"SELECT id_transfer, pengguna, tanggal, dari_wallet, ke_wallet, jumlah, keterangan "
+        f"FROM transfer WHERE pengguna IN ({ph}) ORDER BY tanggal DESC, id_transfer DESC",
+        f"SELECT id_aset, pengguna, tanggal, jenis_aset, aksi, wallet, jumlah, keterangan "
+        f"FROM aset WHERE pengguna IN ({ph}) ORDER BY tanggal DESC, id_aset DESC",
+        f"SELECT id_utang, pengguna, tanggal, pihak, aksi, wallet, jumlah, keterangan "
+        f"FROM utang WHERE pengguna IN ({ph}) ORDER BY tanggal DESC, id_utang DESC",
+    ]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        r = list(ex.map(lambda q: db.fetch_df(q, params), qs))
+    return (
+        _clean(r[0], ['pengguna', 'jenis', 'wallet', 'kategori', 'reimburse', 'keterangan']),
+        _clean(r[1], ['pengguna', 'dari_wallet', 'ke_wallet', 'keterangan']),
+        _clean(r[2], ['pengguna', 'jenis_aset', 'aksi', 'wallet', 'keterangan']),
+        _clean(r[3], ['pengguna', 'pihak', 'aksi', 'wallet', 'keterangan']),
     )
-    st.markdown(
-        """
-        <div style='max-width:480px; margin:0 auto 22px auto; padding:16px 20px;
-                    background: linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));
-                    border-left: 3px solid #8B0000; border-radius: 10px;'>
-            <p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; color:var(--text-color); opacity:0.9;'>
-                "Cari uang yang banyak, simpan yang banyak, pakai seperlunya.
-                Semoga lekas uangmu bisa bekerja untukmu."
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-    with st.form("form_login"):
-        username = st.text_input("Username")
-        password = st.text_input("Password", type="password")
-        masuk = st.form_submit_button("Masuk", use_container_width=True)
-    if masuk:
-        if username == st.secrets["login"]["username"] and password == st.secrets["login"]["password"]:
-            st.session_state.logged_in = True
+
+
+def do_write(sql, params, msg):
+    try:
+        get_db().execute(sql, params)
+    except Exception as ex:                             # noqa: BLE001
+        st.error(f"❌ Gagal menyimpan: {ex}")
+        return
+    st.cache_data.clear()
+    ss['data_ver'] = ss.get('data_ver', 0) + 1
+    ss['flash'] = msg
+    st.rerun()
+
+
+# ==============================================================================
+#  HITUNGAN HARTA, UTANG, WALLET  (semua otomatis dari transaksi)
+# ==============================================================================
+def compute_positions(df_t, df_tf, df_a, df_u, as_of=None):
+    df_t, df_tf = in_range(df_t, None, as_of), in_range(df_tf, None, as_of)
+    df_a, df_u = in_range(df_a, None, as_of), in_range(df_u, None, as_of)
+    wallet = {w: 0 for w in LIST_WALLET}
+
+    def add(w, v):
+        wallet[w] = wallet.get(w, 0) + int(v)
+
+    if not df_t.empty:
+        for (w, j), v in df_t.groupby(['wallet', 'jenis'])['jumlah'].sum().items():
+            add(w, v if j == 'Pemasukan' else -v)
+    if not df_tf.empty:
+        for w, v in df_tf.groupby('ke_wallet')['jumlah'].sum().items():
+            add(w, v)
+        for w, v in df_tf.groupby('dari_wallet')['jumlah'].sum().items():
+            add(w, -v)
+    if not df_a.empty:
+        x = df_a[df_a['aksi'].isin(['Beli', 'Jual'])]
+        if not x.empty:
+            for (w, ak), v in x.groupby(['wallet', 'aksi'])['jumlah'].sum().items():
+                add(w, -v if ak == 'Beli' else v)
+    if not df_u.empty:
+        x = df_u[df_u['aksi'].isin(['Pinjam', 'Bayar'])]
+        if not x.empty:
+            for (w, ak), v in x.groupby(['wallet', 'aksi'])['jumlah'].sum().items():
+                add(w, v if ak == 'Pinjam' else -v)
+
+    aset = {j: 0 for j in JENIS_ASET}
+    if not df_a.empty:
+        for (ja, ak), v in df_a.groupby(['jenis_aset', 'aksi'])['jumlah'].sum().items():
+            aset[ja] = aset.get(ja, 0) + (-int(v) if ak == 'Jual' else int(v))
+
+    names, amt = {}, {}
+    for r in df_u.itertuples(index=False):
+        k = str(r.pihak).strip().lower()
+        names.setdefault(k, str(r.pihak).strip())
+        amt[k] = amt.get(k, 0) + (-int(r.jumlah) if r.aksi == 'Bayar' else int(r.jumlah))
+    utang_pihak = {names[k]: v for k, v in amt.items()}
+
+    bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS)
+    cash = sum(v for w, v in wallet.items() if w not in BANK_WALLETS)
+    emas, invest = aset.get('Emas', 0), aset.get('Investasi Lainnya', 0)
+    harta = cash + bank + emas + invest
+    utang = sum(utang_pihak.values())
+    return {"wallet": wallet, "cash": cash, "bank": bank, "emas": emas, "invest": invest,
+            "harta": harta, "utang": utang, "utang_pihak": utang_pihak, "net": harta - utang}
+
+
+def balance_check(df_t, df_a, df_u, as_of=None):
+    """Kekayaan bersih harus = pemasukan - pengeluaran + penyesuaian aset - utang lama."""
+    t, a, u = in_range(df_t, None, as_of), in_range(df_a, None, as_of), in_range(df_u, None, as_of)
+    return (total(t, jenis='Pemasukan') - total(t, jenis='Pengeluaran')
+            + total(a, aksi='Penyesuaian Nilai') - total(u, aksi='Utang Lama'))
+
+
+# ==============================================================================
+#  LOGIN BERTAHAP: (1) username+password  (2) nama lengkap  (3) pertanyaan
+# ==============================================================================
+ss.setdefault('auth_stage', 0)
+ss.setdefault('login_user', None)
+
+TITLE_HTML = ("<div style='text-align:center; margin:30px 0 14px 0;'>"
+              "<p style='font-size:20px; font-weight:bold; color:#8B0000; margin:0;'>Informasi Keuangan Keluarga</p>"
+              "<p style='font-size:11px; color:#888; letter-spacing:1px; margin:2px 0 0 0;'>HARUS CATAT SETIAP SAAT</p>"
+              "</div>")
+
+if ss.auth_stage < 3:
+    st.markdown(TITLE_HTML, unsafe_allow_html=True)
+
+    if ss.auth_stage == 0:
+        st.markdown(
+            "<div style='max-width:480px; margin:0 auto 18px auto; padding:14px 18px;"
+            "background:linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));"
+            "border-left:3px solid #8B0000; border-radius:10px;'>"
+            "<p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; opacity:.9;'>"
+            "\"Cari uang yang banyak, simpan yang banyak, pakai seperlunya. "
+            "Semoga lekas uangmu bisa bekerja untukmu.\"</p></div>",
+            unsafe_allow_html=True)
+        with st.form("form_login"):
+            u_in = st.text_input("Username")
+            p_in = st.text_input("Password", type="password")
+            go = st.form_submit_button("Masuk", use_container_width=True)
+        if go:
+            if u_in == st.secrets["login"]["username"] and p_in == st.secrets["login"]["password"]:
+                ss.auth_stage = 1
+                st.rerun()
+            else:
+                st.error("Upsss, anda bukan keluarga kami!")
+
+    elif ss.auth_stage == 1:
+        with st.form("form_nama"):
+            nama_in = st.text_input("Masukan nama lengkapmu!")
+            go = st.form_submit_button("Lanjut", use_container_width=True)
+        if go:
+            valid = {norm(n): n for n in [ADMIN] + USERS}
+            hit = valid.get(norm(nama_in))
+            if hit:
+                ss.login_user = hit
+                ss.auth_stage = 2
+                st.rerun()
+            else:
+                st.error("🚨 Kamu Bukan Keluarga Kami!!!")
+                st.toast("Kamu Bukan Keluarga Kami!!!", icon="🚨")
+
+    else:
+        q = QUIZ[ss.login_user]
+        with st.form("form_quiz"):
+            jwb_in = st.text_input(q["tanya"])
+            c1, c2 = st.columns(2)
+            go = c1.form_submit_button("Masuk", use_container_width=True)
+            back = c2.form_submit_button("Kembali", use_container_width=True)
+        if back:
+            ss.auth_stage, ss.login_user = 1, None
             st.rerun()
-        else:
-            st.error("Upsss, anda bukan keluarga kami!")
+        if go:
+            if norm(jwb_in) in {norm(a) for a in q["jawab"]}:
+                ss.auth_stage = 3
+                st.rerun()
+            else:
+                st.error("Jawaban salah, coba lagi!")
     st.stop()
 
-# --- VALID LISTS ---
-LIST_WALLET = ['Cash', 'Dana', 'Gopay', 'Jago', 'Mandiri', 'OVO', 'ShopeePay']
-KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jajan', 'Listrik, Air & Internet', 'Belanja Bulanan', 'Hiburan, Kesehatan & Pendidikan', 'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
-KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
+# ------------------------------------------------------------------------------
+#  SUDAH LOGIN
+# ------------------------------------------------------------------------------
+me = ss.login_user
+is_admin = (me == ADMIN)
 
-# --- JUDUL ---
-st.markdown("""
-    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&display=swap" rel="stylesheet">
-    <div style='text-align: center; margin-bottom: 15px;'>
-        <div style='font-family: "Amatic SC", sans-serif; font-size: 34px; font-weight: bold; font-style: italic; color: var(--text-color); letter-spacing: 1px; margin: 0; padding: 0; line-height: 1.1;'>Informasi Keuangan Keluarga</div>
-        <div style='font-size: 11px; color: var(--text-color); font-weight: 500; opacity: 0.6; letter-spacing: 1px; margin-top: 4px; padding: 0;'>HARUS CATAT SETIAP SAAT</div>
-    </div>
-""", unsafe_allow_html=True)
+st.markdown(
+    "<link href='https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&display=swap' rel='stylesheet'>"
+    "<div style='text-align:center; margin-bottom:10px;'>"
+    "<div style='font-family:\"Amatic SC\",sans-serif; font-size:34px; font-weight:bold; font-style:italic; "
+    "letter-spacing:1px; line-height:1.1;'>Informasi Keuangan Keluarga</div>"
+    "<div style='font-size:11px; font-weight:500; opacity:.6; letter-spacing:1px; margin-top:4px;'>"
+    "HARUS CATAT SETIAP SAAT</div></div>",
+    unsafe_allow_html=True)
 
-# --- DATA FETCHING ---
-conn = get_connection()
-df_trans = pd.read_sql("SELECT * FROM transaksi ORDER BY tanggal DESC, id_transaksi DESC", conn)
-df_transfer = pd.read_sql("SELECT * FROM transfer ORDER BY tanggal DESC, id_transfer DESC", conn)
-conn.close()
+with st.container(key="userbar"):
+    cu1, cu2 = st.columns([5, 2])
+    cu1.markdown(f"<div class='user-chip'>👤 {E(me)}</div>", unsafe_allow_html=True)
+    if cu2.button("🚪 Keluar", key="btn_logout", use_container_width=True):
+        ss.clear()
+        st.rerun()
 
-if not df_trans.empty:
-    df_trans['tanggal'] = pd.to_datetime(df_trans['tanggal']).dt.date
-    total_masuk = df_trans[df_trans['jenis'] == 'Pemasukan']['jumlah'].sum()
-    total_keluar = df_trans[df_trans['jenis'] == 'Pengeluaran']['jumlah'].sum()
-    sisa_saldo = total_masuk - total_keluar
-
-    bulan_ini = datetime.now().month
-    tahun_ini = datetime.now().year
-    df_bulan_ini = df_trans[
-        df_trans['tanggal'].apply(lambda x: x.month == bulan_ini and x.year == tahun_ini)
-    ]
-    total_keluar_bulan = df_bulan_ini[df_bulan_ini['jenis'] == 'Pengeluaran']['jumlah'].sum()
-
-    if not df_transfer.empty:
-        df_transfer['tanggal'] = pd.to_datetime(df_transfer['tanggal']).dt.date
-
-    wallet_balances = {}
-    for w in LIST_WALLET:
-        w_masuk = df_trans[(df_trans['wallet'] == w) & (df_trans['jenis'] == 'Pemasukan')]['jumlah'].sum()
-        w_keluar = df_trans[(df_trans['wallet'] == w) & (df_trans['jenis'] == 'Pengeluaran')]['jumlah'].sum()
-        w_tf_masuk = df_transfer[df_transfer['ke_wallet'] == w]['jumlah'].sum() if not df_transfer.empty else 0
-        w_tf_keluar = df_transfer[df_transfer['dari_wallet'] == w]['jumlah'].sum() if not df_transfer.empty else 0
-        wallet_balances[w] = w_masuk - w_keluar + w_tf_masuk - w_tf_keluar
+if is_admin:
+    view = st.selectbox("Tampilkan data:", [ALL_VIEW] + USERS, key="view_scope")
+    scope = tuple(USERS) if view == ALL_VIEW else (view,)
 else:
-    sisa_saldo = 0
-    total_keluar_bulan = 0
-    if not df_transfer.empty:
-        df_transfer['tanggal'] = pd.to_datetime(df_transfer['tanggal']).dt.date
-    wallet_balances = {w: 0 for w in LIST_WALLET}
-    if not df_transfer.empty:
-        for w in LIST_WALLET:
-            w_tf_masuk = df_transfer[df_transfer['ke_wallet'] == w]['jumlah'].sum()
-            w_tf_keluar = df_transfer[df_transfer['dari_wallet'] == w]['jumlah'].sum()
-            wallet_balances[w] = w_tf_masuk - w_tf_keluar
+    scope = (me,)
+SHOW_USER = len(scope) > 1
 
-# --- KARTU METRIK ---
-st.markdown(f"""
-    <div style='display: flex; gap: 8px; margin-bottom: 12px;'>
-        <div style='flex: 1; padding: 8px 6px; border-radius: 12px; text-align: center; background-color: #8B0000; border: 1.5px solid #8B0000; box-shadow: 0 2px 4px rgba(0,0,0,0.1);'>
-            <p style='margin: 0; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.9); letter-spacing: 0.3px;'>Sisa Saldo Berjalan</p>
-            <h3 style='margin: 2px 0 0 0; font-size: 15px; font-weight: 800; color: #FFFFFF;'>Rp {sisa_saldo:,.0f}</h3>
-        </div>
-        <div style='flex: 1; padding: 8px 6px; border-radius: 12px; text-align: center; background-color: #8B0000; border: 1.5px solid #8B0000; box-shadow: 0 2px 4px rgba(0,0,0,0.1);'>
-            <p style='margin: 0; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.9); letter-spacing: 0.3px;'>Pengeluaran Bulan Ini</p>
-            <h3 style='margin: 2px 0 0 0; font-size: 15px; font-weight: 800; color: #FFFFFF;'>Rp {total_keluar_bulan:,.0f}</h3>
-        </div>
-    </div>
-""", unsafe_allow_html=True)
 
-# --- NAVIGASI MENU ---
-if 'menu_aktif' not in st.session_state:
-    st.session_state.menu_aktif = None
+def owner_input(key, default=None):
+    """Pemilik data: admin boleh memilih, pengguna biasa otomatis dirinya sendiri."""
+    if is_admin:
+        d = default if default in USERS else (scope[0] if len(scope) == 1 else USERS[0])
+        return st.selectbox("Pengguna Uang", USERS, index=USERS.index(d), key=key)
+    return me
 
-col_m1, col_m2, col_m3, col_m4, col_m5 = st.columns(5)
-with col_m1:
-    if st.button("➕ Tambah", use_container_width=True): st.session_state.menu_aktif = 'tambah'
-with col_m2:
-    if st.button("📥 Unduh", use_container_width=True): st.session_state.menu_aktif = 'unduh'
-with col_m3:
-    if st.button("📋 Riwayat", use_container_width=True): st.session_state.menu_aktif = 'riwayat'
-with col_m4:
-    if st.button("📊 Rekap", use_container_width=True): st.session_state.menu_aktif = 'rekap'
-with col_m5:
-    if st.button("💳 Wallet", use_container_width=True): st.session_state.menu_aktif = 'wallet'
 
-st.markdown("<hr style='margin-top: 5px; margin-bottom: 15px; border-color: #8B0000;'>", unsafe_allow_html=True)
+try:
+    df_t, df_tf, df_a, df_u = load_data(scope)
+except Exception as ex:                                 # noqa: BLE001
+    st.error(f"❌ Tidak bisa terhubung ke database: {ex}")
+    st.stop()
 
-# ==========================================
-# MENU: TAMBAH
-# ==========================================
-if st.session_state.menu_aktif == 'tambah':
-    st.markdown("<p style='color: #8B0000; font-weight: bold; font-size: 14px; margin-bottom: 5px;'>➕ Tambah Transaksi Baru</p>", unsafe_allow_html=True)
-    jenis_tx = st.radio("Pilih Jenis:", ["Pengeluaran", "Pemasukan", "Transfer Wallet"], horizontal=True)
+if ss.get('flash'):
+    _m = ss.pop('flash')
+    st.success(_m)
+    st.toast(_m, icon="✅")
 
-    if jenis_tx == "Transfer Wallet":
-        with st.form("form_transfer", clear_on_submit=True):
-            tgl_tf = st.date_input("Tanggal Transfer", datetime.now(), format="DD-MM-YYYY")
-            col_tf1, col_tf2 = st.columns(2)
-            with col_tf1:
-                dari_wlt = st.selectbox("Dari Wallet", LIST_WALLET, key="dari_wlt")
-            with col_tf2:
-                ke_wlt = st.selectbox("Ke Wallet", LIST_WALLET, key="ke_wlt")
-            jml_tf = st.number_input("Jumlah Transfer (Rp)", min_value=0, step=1000)
-            ket_tf = st.text_input("Keterangan Transfer")
-            simpan_tf = st.form_submit_button("Simpan Transfer")
+pos = compute_positions(df_t, df_tf, df_a, df_u)
+_today = today_wib()
+_m1 = _today.replace(day=1)
+_m2 = _m1 + relativedelta(months=1) - timedelta(days=1)
+keluar_bulan = total(in_range(df_t, _m1, _m2), jenis='Pengeluaran')
 
-            if simpan_tf:
-                if dari_wlt == ke_wlt:
-                    st.error("Wallet asal dan tujuan tidak boleh sama.")
-                elif jml_tf <= 0:
-                    st.error("Jumlah transfer harus lebih dari Rp 0.")
-                else:
-                    try:
-                        conn = get_connection()
-                        with conn.cursor() as cursor:
-                            cursor.execute(
-                                "INSERT INTO transfer (tanggal, dari_wallet, ke_wallet, jumlah, keterangan) VALUES (%s, %s, %s, %s, %s)",
-                                (tgl_tf, dari_wlt, ke_wlt, jml_tf, ket_tf)
-                            )
-                        conn.commit()
-                        conn.close()
-                        st.toast("Transfer berhasil dicatat!", icon="💸")
-                        st.success(f"Transfer Rp {jml_tf:,.0f} dari {dari_wlt} ke {ke_wlt} tersimpan!")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Gagal menyimpan transfer: {str(e)}")
-    else:
-        with st.form("form_transaksi", clear_on_submit=True):
-            tgl = st.date_input("Tanggal Transaksi", datetime.now(), format="DD-MM-YYYY")
+
+def mini(lbl, val):
+    return f"<div class='mini'><div class='mini-l'>{lbl}</div><div class='mini-v'>{rp(val)}</div></div>"
+
+
+_n_pihak = sum(1 for v in pos['utang_pihak'].values() if v > 0)
+st.markdown(
+    "<div class='kartu-wrap'>"
+    "<div class='kartu kartu-lebar'><p class='k-judul'>Informasi Harta</p>"
+    f"<p class='k-nilai k-besar'>{rp(pos['harta'])}</p>"
+    "<div class='mini-grid'>"
+    f"{mini('Cash', pos['cash'])}{mini('Emas', pos['emas'])}"
+    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi Lainnya', pos['invest'])}</div>"
+    f"<p class='k-foot'>Harta bersih setelah utang: <b>{rp(pos['net'])}</b></p></div>"
+    f"<div class='kartu'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
+    f"<p class='k-foot'>{_n_pihak} pihak pemberi utang</p></div>"
+    f"<div class='kartu'><p class='k-judul'>Pengeluaran Bulan Ini</p><p class='k-nilai'>{rp(keluar_bulan)}</p>"
+    f"<p class='k-foot'>{BLN[_today.month - 1]} {_today.year}</p></div>"
+    "</div>", unsafe_allow_html=True)
+
+# ------------------------------------------------------------------------------
+#  NAVIGASI
+# ------------------------------------------------------------------------------
+ss.setdefault('menu_aktif', None)
+with st.container(key="navbar"):
+    nc = st.columns(5)
+    for col, (lbl, key) in zip(nc, [("➕ Tambah", 'tambah'), ("📥 Unduh", 'unduh'), ("📋 Riwayat", 'riwayat'),
+                                    ("📊 Rekap", 'rekap'), ("💳 Wallet", 'wallet')]):
+        if col.button(lbl, key=f"nav_{key}", use_container_width=True):
+            ss.menu_aktif = key
+st.markdown("<hr style='margin:5px 0 15px 0; border-color:#8B0000;'>", unsafe_allow_html=True)
+
+
+def title(txt):
+    st.markdown(f"<p class='sec-title'>{txt}</p>", unsafe_allow_html=True)
+
+
+def subtitle(txt):
+    st.markdown(f"<p class='sub-title'>{txt}</p>", unsafe_allow_html=True)
+
+
+# ==============================================================================
+#  MENU: TAMBAH
+# ==============================================================================
+def view_tambah():
+    title("➕ Tambah Catatan Baru")
+    jenis = st.radio("Pilih Jenis:", ["Pengeluaran", "Pemasukan", "Transfer Wallet", "Aset", "Utang"],
+                     horizontal=True, key="tambah_jenis")
+
+    if jenis in ("Pengeluaran", "Pemasukan"):
+        with st.form(f"f_tx_{jenis}", clear_on_submit=True):
+            owner = owner_input(f"o_tx_{jenis}")
+            tgl = st.date_input("Tanggal Transaksi", today_wib(), format="DD-MM-YYYY")
             wlt = st.selectbox("Pilih Wallet / Dompet", LIST_WALLET)
-            kat = st.selectbox("Kategori", KAT_PENGELUARAN if jenis_tx == "Pengeluaran" else KAT_PEMASUKAN)
+            kat = st.selectbox("Kategori", KAT_PENGELUARAN if jenis == "Pengeluaran" else KAT_PEMASUKAN)
             jml = st.number_input("Jumlah Nominal (Rp)", min_value=0, step=1000)
-            if jenis_tx == "Pengeluaran":
-                remb = st.radio("Reimburse:", ["Tidak", "Ya"], horizontal=True)
-            else:
-                remb = "Tidak"
+            remb = st.radio("Reimburse:", ["Tidak", "Ya"], horizontal=True) if jenis == "Pengeluaran" else "Tidak"
             ket = st.text_input("Keterangan Tambahan")
-            simpan = st.form_submit_button("Simpan Catatan")
-
-            if simpan:
-                if jml > 0:
-                    try:
-                        conn = get_connection()
-                        with conn.cursor() as cursor:
-                            cursor.execute(
-                                "INSERT INTO transaksi (jenis, tanggal, wallet, kategori, jumlah, reimburse, keterangan) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                                (jenis_tx, tgl, wlt, kat, jml, remb, ket)
-                            )
-                        conn.commit()
-                        conn.close()
-                        st.toast("Transaksi baru berhasil disimpan!", icon="💰")
-                        st.success("Data berhasil disimpan!")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Gagal menyimpan transaksi: {str(e)}")
-                else:
-                    st.error("Jumlah input harus lebih besar dari Rp 0!")
-
-# ==========================================
-# MENU: UNDUH
-# ==========================================
-elif st.session_state.menu_aktif == 'unduh':
-    st.markdown("<p style='color: #8B0000; font-weight: bold; font-size: 14px; margin-bottom: 10px;'>📥 Ekspor Laporan Dokumen</p>", unsafe_allow_html=True)
-    if df_trans.empty:
-        st.info("Tidak ada data transaksi.")
-    else:
-        col_d1, col_d2 = st.columns(2)
-        with col_d1: tgl_awal = st.date_input("Mulai Tanggal", df_trans['tanggal'].min(), key="eks_awal", format="DD-MM-YYYY")
-        with col_d2: tgl_akhir = st.date_input("Sampai Tanggal", df_trans['tanggal'].max(), key="eks_akhir", format="DD-MM-YYYY")
-
-        df_filter = df_trans[(df_trans['tanggal'] >= tgl_awal) & (df_trans['tanggal'] <= tgl_akhir)].copy()
-
-        if df_filter.empty:
-            st.warning("Data kosong untuk rentang tanggal tersebut.")
-        else:
-            waktu_wib = datetime.now() + timedelta(hours=7)
-            waktu_cetak = waktu_wib.strftime("%d-%m-%Y %H:%M WIB")
-
-            col_b1, col_b2 = st.columns(2)
-            with col_b1:
-                df_excel = df_filter.copy()
-                df_excel['tanggal'] = pd.to_datetime(df_excel['tanggal']).dt.strftime('%d-%m-%Y')
-                buffer_xl = io.BytesIO()
-                with pd.ExcelWriter(buffer_xl, engine='openpyxl') as writer:
-                    df_excel.to_excel(writer, index=False, sheet_name='Laporan Keuangan')
-                st.download_button(
-                    label="🟢 Unduh File Excel",
-                    data=buffer_xl.getvalue(),
-                    file_name=f"Laporan_Keuangan_{tgl_awal.strftime('%d-%m-%Y')}_{tgl_akhir.strftime('%d-%m-%Y')}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True
-                )
-            with col_b2:
-                buffer_pdf = io.BytesIO()
-                doc = SimpleDocTemplate(buffer_pdf, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=40, bottomMargin=40)
-                story = []
-
-                title_style = ParagraphStyle(name='TitleStyle', fontName='Helvetica-Bold', fontSize=16, textColor=colors.HexColor('#8B0000'), alignment=1, spaceAfter=4)
-                meta_style = ParagraphStyle(name='MetaStyle', fontName='Helvetica-Oblique', fontSize=8, textColor=colors.HexColor('#666666'), alignment=2)
-                sub_style = ParagraphStyle(name='SubStyle', fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#444444'), alignment=1, spaceAfter=12)
-                header_style = ParagraphStyle(name='HeaderStyle', fontName='Helvetica-Bold', fontSize=8, textColor=colors.white, leading=10, alignment=1)
-                cell_style = ParagraphStyle(name='CellStyle', fontName='Helvetica', fontSize=8, leading=11, textColor=colors.HexColor('#333333'))
-                cell_center = ParagraphStyle(name='CellCenter', fontName='Helvetica', fontSize=8, leading=11, textColor=colors.HexColor('#333333'), alignment=1)
-                cell_bold = ParagraphStyle(name='CellBold', fontName='Helvetica-Bold', fontSize=8, leading=11, textColor=colors.HexColor('#222222'))
-                section_style = ParagraphStyle(name='SectionStyle', fontName='Helvetica-Bold', fontSize=10, textColor=colors.HexColor('#8B0000'), spaceAfter=6, spaceBefore=12)
-
-                waktu_wib = datetime.now() + timedelta(hours=7)
-                waktu_cetak = waktu_wib.strftime("%d-%m-%Y %H:%M WIB")
-
-                story.append(Paragraph(f"Waktu Cetak: {waktu_cetak}", meta_style))
-                story.append(Spacer(1, 8))
-                story.append(Paragraph("LAPORAN MUTASI KEUANGAN KELUARGA", title_style))
-                story.append(Paragraph(f"Periode: {tgl_awal.strftime('%d-%m-%Y')} s/d {tgl_akhir.strftime('%d-%m-%Y')}", sub_style))
-
-                # ── RINGKASAN UTAMA ──
-                story.append(Paragraph("RINGKASAN", section_style))
-                total_masuk_f = df_filter[df_filter['jenis'] == 'Pemasukan']['jumlah'].sum()
-                total_keluar_f = df_filter[df_filter['jenis'] == 'Pengeluaran']['jumlah'].sum()
-                net_f = total_masuk_f - total_keluar_f
-                net_color = colors.HexColor('#2E7D32') if net_f >= 0 else colors.HexColor('#C62828')
-
-                ringkasan_data = [
-                    [Paragraph("Keterangan", header_style), Paragraph("Jumlah", header_style)],
-                    [Paragraph("Total Pemasukan", cell_style), Paragraph(f"Rp {total_masuk_f:,.0f}", ParagraphStyle(name='Green', fontName='Helvetica-Bold', fontSize=8, textColor=colors.HexColor('#2E7D32')))],
-                    [Paragraph("Total Pengeluaran", cell_style), Paragraph(f"Rp {total_keluar_f:,.0f}", ParagraphStyle(name='Red', fontName='Helvetica-Bold', fontSize=8, textColor=colors.HexColor('#C62828')))],
-                    [Paragraph("Selisih (Net)", cell_bold), Paragraph(f"Rp {net_f:,.0f}", ParagraphStyle(name='Net', fontName='Helvetica-Bold', fontSize=9, textColor=net_color))],
-                ]
-                t_ringkasan = Table(ringkasan_data, colWidths=[300, 200])
-                t_ringkasan.setStyle(TableStyle([
-                    ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                    ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                    ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                    ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                    ('TOPPADDING', (0,0), (-1,-1), 6),
-                    ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                    ('LEFTPADDING', (0,0), (-1,-1), 8),
-                    ('RIGHTPADDING', (0,0), (-1,-1), 8),
-                    ('LINEBELOW', (0,2), (-1,2), 1.5, colors.HexColor('#8B0000')),
-                ]))
-                story.append(t_ringkasan)
-
-                # ── SETUP PERIODE PERBANDINGAN ──
-                from dateutil.relativedelta import relativedelta
-                tgl_ref = datetime.now()
-                bulan_ini_start = tgl_ref.replace(day=1)
-                bulan_lalu_start = bulan_ini_start - relativedelta(months=1)
-                bulan_lalu_end = bulan_ini_start - timedelta(days=1)
-                tahun_lalu_start = bulan_ini_start - relativedelta(years=1)
-                tahun_lalu_end = (tahun_lalu_start + relativedelta(months=1)) - timedelta(days=1)
-
-                df_bln_ini = df_trans[df_trans['tanggal'].apply(lambda x: x >= bulan_ini_start.date())]
-                df_bln_lalu = df_trans[df_trans['tanggal'].apply(lambda x: bulan_lalu_start.date() <= x <= bulan_lalu_end.date())]
-                df_thn_lalu = df_trans[df_trans['tanggal'].apply(lambda x: tahun_lalu_start.date() <= x <= tahun_lalu_end.date())]
-
-                nama_bln_ini = tgl_ref.strftime('%b %Y')
-                nama_bln_lalu = bulan_lalu_start.strftime('%b %Y')
-                nama_thn_lalu = tahun_lalu_start.strftime('%b %Y')
-
-                def pct_change(now, prev):
-                    if prev == 0: return "N/A"
-                    pct = ((now - prev) / prev) * 100
-                    return f"{'+'if pct>=0 else ''}{pct:.1f}%"
-
-                def clr(val, invert=False):
-                    if val == "N/A": return colors.HexColor('#888888')
-                    num = float(val.replace('%','').replace('+',''))
-                    if invert:
-                        return colors.HexColor('#2E7D32') if num <= 0 else colors.HexColor('#C62828')
-                    return colors.HexColor('#2E7D32') if num >= 0 else colors.HexColor('#C62828')
-
-                def ps(name, val, color):
-                    return Paragraph(val, ParagraphStyle(name=name, fontName='Helvetica-Bold', fontSize=8, textColor=color))
-
-                def kat_sum(df, jenis, kat):
-                    if df.empty: return 0
-                    r = df[(df['jenis']==jenis) & (df['kategori']==kat)]['jumlah'].sum()
-                    return int(r) if r else 0
-
-                def build_kat_table(jenis, label_section):
-                    story.append(Paragraph(label_section, section_style))
-                    all_kat = set(
-                        list(df_bln_ini[df_bln_ini['jenis']==jenis]['kategori'].unique()) +
-                        list(df_bln_lalu[df_bln_lalu['jenis']==jenis]['kategori'].unique()) +
-                        list(df_thn_lalu[df_thn_lalu['jenis']==jenis]['kategori'].unique())
-                    )
-                    if not all_kat:
-                        story.append(Paragraph("Tidak ada data.", cell_style))
-                        return
-
-                    invert = (jenis == 'Pengeluaran')
-                    cmp_header = [
-                        Paragraph("Kategori", header_style),
-                        Paragraph(nama_bln_ini, header_style),
-                        Paragraph(nama_bln_lalu, header_style),
-                        Paragraph(nama_thn_lalu, header_style),
-                        Paragraph("vs Bln Lalu", header_style),
-                        Paragraph("vs Thn Lalu", header_style),
-                    ]
-                    cmp_data = [cmp_header]
-
-                    for kat in sorted(all_kat):
-                        v_bi = kat_sum(df_bln_ini, jenis, kat)
-                        v_bl = kat_sum(df_bln_lalu, jenis, kat)
-                        v_tl = kat_sum(df_thn_lalu, jenis, kat)
-                        pct_bl = pct_change(v_bi, v_bl)
-                        pct_tl = pct_change(v_bi, v_tl)
-                        cmp_data.append([
-                            Paragraph(kat, cell_style),
-                            Paragraph(f"Rp {v_bi:,.0f}" if v_bi else "-", cell_style),
-                            Paragraph(f"Rp {v_bl:,.0f}" if v_bl else "-", cell_style),
-                            Paragraph(f"Rp {v_tl:,.0f}" if v_tl else "-", cell_style),
-                            ps(f'pbl_{kat}', pct_bl, clr(pct_bl, invert=invert)),
-                            ps(f'ptl_{kat}', pct_tl, clr(pct_tl, invert=invert)),
-                        ])
-
-                    t_cmp = Table(cmp_data, colWidths=[110, 85, 85, 85, 75, 75])
-                    t_cmp.setStyle(TableStyle([
-                        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                        ('TOPPADDING', (0,0), (-1,-1), 5),
-                        ('BOTTOMPADDING', (0,0), (-1,-1), 5),
-                        ('LEFTPADDING', (0,0), (-1,-1), 6),
-                        ('RIGHTPADDING', (0,0), (-1,-1), 6),
-                    ]))
-                    story.append(t_cmp)
-
-                build_kat_table('Pemasukan', "PEMASUKAN PER KATEGORI: BULAN INI vs BULAN LALU vs TAHUN LALU")
-                build_kat_table('Pengeluaran', "PENGELUARAN PER KATEGORI: BULAN INI vs BULAN LALU vs TAHUN LALU")
-
-                # ── REKAP PER WALLET ──
-                story.append(Paragraph("REKAP PER WALLET", section_style))
-                df_wlt_f = df_filter.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0).reset_index()
-                wallet_data = [[Paragraph("Wallet", header_style), Paragraph("Pemasukan", header_style), Paragraph("Pengeluaran", header_style), Paragraph("Selisih", header_style)]]
-                for _, r in df_wlt_f.iterrows():
-                    masuk_w = r.get('Pemasukan', 0)
-                    keluar_w = r.get('Pengeluaran', 0)
-                    net_w = masuk_w - keluar_w
-                    net_w_color = colors.HexColor('#2E7D32') if net_w >= 0 else colors.HexColor('#C62828')
-                    wallet_data.append([
-                        Paragraph(str(r['wallet']), cell_bold),
-                        Paragraph(f"Rp {masuk_w:,.0f}", ParagraphStyle(name='WMasuk', fontName='Helvetica', fontSize=8, textColor=colors.HexColor('#2E7D32'))),
-                        Paragraph(f"Rp {keluar_w:,.0f}", ParagraphStyle(name='WKeluar', fontName='Helvetica', fontSize=8, textColor=colors.HexColor('#C62828'))),
-                        Paragraph(f"Rp {net_w:,.0f}", ParagraphStyle(name='WNet', fontName='Helvetica-Bold', fontSize=8, textColor=net_w_color)),
-                    ])
-                t_wallet = Table(wallet_data, colWidths=[120, 130, 130, 120])
-                t_wallet.setStyle(TableStyle([
-                    ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                    ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                    ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                    ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                    ('TOPPADDING', (0,0), (-1,-1), 6),
-                    ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                    ('LEFTPADDING', (0,0), (-1,-1), 8),
-                    ('RIGHTPADDING', (0,0), (-1,-1), 8),
-                ]))
-                story.append(t_wallet)
-
-                # ── REKAP PER KATEGORI ──
-                story.append(Paragraph("REKAP PER KATEGORI", section_style))
-                df_kat_f = df_filter.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
-                kat_data = [[Paragraph("Kategori", header_style), Paragraph("Jenis", header_style), Paragraph("Jumlah", header_style)]]
-                for _, r in df_kat_f.iterrows():
-                    warna_kat = colors.HexColor('#2E7D32') if r['jenis'] == 'Pemasukan' else colors.HexColor('#C62828')
-                    kat_data.append([
-                        Paragraph(str(r['kategori']), cell_style),
-                        Paragraph(str(r['jenis']), ParagraphStyle(name='KatJenis', fontName='Helvetica', fontSize=8, textColor=warna_kat)),
-                        Paragraph(f"Rp {r['jumlah']:,.0f}", ParagraphStyle(name='KatJml', fontName='Helvetica-Bold', fontSize=8, textColor=warna_kat)),
-                    ])
-                t_kat = Table(kat_data, colWidths=[220, 120, 160])
-                t_kat.setStyle(TableStyle([
-                    ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                    ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                    ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                    ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                    ('TOPPADDING', (0,0), (-1,-1), 6),
-                    ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                    ('LEFTPADDING', (0,0), (-1,-1), 8),
-                    ('RIGHTPADDING', (0,0), (-1,-1), 8),
-                ]))
-                story.append(t_kat)
-
-                # ── REKAP REIMBURSE ──
-                df_rmb_f = df_filter[df_filter['jenis'] == 'Pengeluaran'].groupby('reimburse')['jumlah'].sum().reset_index()
-                if not df_rmb_f.empty:
-                    story.append(Paragraph("REKAP REIMBURSE", section_style))
-                    rmb_data = [[Paragraph("Status", header_style), Paragraph("Jumlah", header_style)]]
-                    for _, r in df_rmb_f.iterrows():
-                        rmb_data.append([
-                            Paragraph(f"Reimburse: {r['reimburse']}", cell_style),
-                            Paragraph(f"Rp {r['jumlah']:,.0f}", cell_bold),
-                        ])
-                    t_rmb = Table(rmb_data, colWidths=[300, 200])
-                    t_rmb.setStyle(TableStyle([
-                        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                        ('TOPPADDING', (0,0), (-1,-1), 6),
-                        ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                        ('LEFTPADDING', (0,0), (-1,-1), 8),
-                        ('RIGHTPADDING', (0,0), (-1,-1), 8),
-                    ]))
-                    story.append(t_rmb)
-                                        # ── RINCIAN REIMBURSE (YA) ──
-                    from xml.sax.saxutils import escape
-                    df_rmb_ya = df_filter[
-                        (df_filter['jenis'] == 'Pengeluaran') & (df_filter['reimburse'] == 'Ya')
-                    ].sort_values(['tanggal', 'id_transaksi'])
-
-                    if not df_rmb_ya.empty:
-                        story.append(Paragraph("RINCIAN REIMBURSE (YA)", section_style))
-                        rinci_data = [[
-                            Paragraph("TANGGAL", header_style),
-                            Paragraph("WALLET", header_style),
-                            Paragraph("KATEGORI", header_style),
-                            Paragraph("NOMINAL", header_style),
-                            Paragraph("KETERANGAN", header_style),
-                        ]]
-                        for _, r in df_rmb_ya.iterrows():
-                            rinci_data.append([
-                                Paragraph(r['tanggal'].strftime('%d-%m-%Y'), cell_center),
-                                Paragraph(escape(str(r['wallet'])), cell_style),
-                                Paragraph(escape(str(r['kategori'])), cell_style),
-                                Paragraph(f"Rp {r['jumlah']:,.0f}", cell_bold),
-                                Paragraph(escape(str(r['keterangan'] or '-')), cell_style),
-                            ])
-                        total_rmb_ya = df_rmb_ya['jumlah'].sum()
-                        rinci_data.append([
-                            Paragraph("TOTAL", cell_bold), "", "",
-                            Paragraph(f"Rp {total_rmb_ya:,.0f}", cell_bold), ""
-                        ])
-
-                        t_rinci = Table(rinci_data, colWidths=[65, 70, 120, 85, 160], repeatRows=1)
-                        t_rinci.setStyle(TableStyle([
-                            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                            ('ROWBACKGROUNDS', (0,1), (-1,-2), [colors.white, colors.HexColor('#F9F9F9')]),
-                            ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#F3E5E5')),
-                            ('SPAN', (0,-1), (2,-1)),
-                            ('LINEABOVE', (0,-1), (-1,-1), 1.5, colors.HexColor('#8B0000')),
-                            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                            ('TOPPADDING', (0,0), (-1,-1), 5),
-                            ('BOTTOMPADDING', (0,0), (-1,-1), 5),
-                            ('LEFTPADDING', (0,0), (-1,-1), 6),
-                            ('RIGHTPADDING', (0,0), (-1,-1), 6),
-                        ]))
-                        story.append(t_rinci)
-
-                # ── DETAIL MUTASI ──
-                story.append(Paragraph("DETAIL MUTASI TRANSAKSI", section_style))
-                table_data = [[
-                    Paragraph("TANGGAL", header_style),
-                    Paragraph("ALIRAN", header_style),
-                    Paragraph("WALLET", header_style),
-                    Paragraph("KATEGORI", header_style),
-                    Paragraph("NOMINAL", header_style),
-                    Paragraph("REIMBURSE", header_style),
-                    Paragraph("KETERANGAN", header_style)
-                ]]
-                for _, row in df_filter.iterrows():
-                    txt_jenis = "Masuk" if row['jenis'] == "Pemasukan" else "Keluar"
-                    tgl_str = row['tanggal'].strftime('%d-%m-%Y')
-                    color_nominal = colors.HexColor('#2E7D32') if row['jenis'] == "Pemasukan" else colors.HexColor('#C62828')
-                    cell_nominal_style = ParagraphStyle(name='CellNominal', fontName='Helvetica-Bold', fontSize=8, leading=11, textColor=color_nominal)
-                    table_data.append([
-                        Paragraph(tgl_str, cell_center),
-                        Paragraph(txt_jenis, cell_center),
-                        Paragraph(str(row['wallet']), cell_style),
-                        Paragraph(str(row['kategori']), cell_style),
-                        Paragraph(f"Rp {row['jumlah']:,.0f}", cell_nominal_style),
-                        Paragraph(str(row.get('reimburse', 'Tidak')), cell_center),
-                        Paragraph(str(row['keterangan'] or '-'), cell_style)
-                    ])
-
-                col_widths = [60, 45, 65, 95, 75, 60, 140]
-                t = Table(table_data, colWidths=col_widths, repeatRows=1)
-                t.setStyle(TableStyle([
-                    ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#8B0000')),
-                    ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                    ('ALIGN', (0,0), (-1,0), 'CENTER'),
-                    ('LINEBELOW', (0,0), (-1,0), 1.5, colors.HexColor('#5A0000')),
-                    ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E5E5E5')),
-                    ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F9F9F9')]),
-                    ('TOPPADDING', (0,0), (-1,-1), 6),
-                    ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                    ('LEFTPADDING', (0,0), (-1,-1), 5),
-                    ('RIGHTPADDING', (0,0), (-1,-1), 5),
-                ]))
-                story.append(t)
-                doc.build(story, canvasmaker=canvas.Canvas)
-                st.download_button(
-                    label="🔴 Unduh File PDF",
-                    data=buffer_pdf.getvalue(),
-                    file_name=f"Laporan_Keuangan_{tgl_awal.strftime('%d-%m-%Y')}_{tgl_akhir.strftime('%d-%m-%Y')}.pdf",
-                    mime="application/pdf",
-                    use_container_width=True
-                )
-
-# ==========================================
-# MENU: RIWAYAT
-# ==========================================
-elif st.session_state.menu_aktif == 'riwayat':
-    st.markdown("<p style='color: #8B0000; font-weight: bold; font-size: 14px; margin-bottom: 5px;'>📋 Riwayat Buku Kas</p>", unsafe_allow_html=True)
-
-    tab_tx, tab_tf = st.tabs(["💸 Transaksi", "🔄 Transfer Wallet"])
-
-    with tab_tx:
-        if df_trans.empty:
-            st.info("Belum ada mutasi transaksi.")
-        else:
-            cari = st.text_input("🔍 Cari Kategori / Keterangan:", key="cari_riwayat")
-
-            total_placeholder_tx = st.empty()
-
-            with st.container(key="txdates"):
-                col_ftx1, col_ftx2 = st.columns(2)
-                with col_ftx1:
-                    tgl_dari_tx = st.date_input("Dari", df_trans['tanggal'].min(), key="riwayat_tx_dari", format="DD-MM-YYYY")
-                with col_ftx2:
-                    tgl_sampai_tx = st.date_input("Sampai", df_trans['tanggal'].max(), key="riwayat_tx_sampai", format="DD-MM-YYYY")
-
-            df_tampil = df_trans.copy()
-            df_tampil = df_tampil[(df_tampil['tanggal'] >= tgl_dari_tx) & (df_tampil['tanggal'] <= tgl_sampai_tx)]
-            if cari:
-                df_tampil = df_tampil[
-                    df_tampil['kategori'].str.contains(cari, case=False, na=False) |
-                    df_tampil['keterangan'].str.contains(cari, case=False, na=False)
-                ]
-
-            total_masuk_tx = df_tampil[df_tampil['jenis'] == 'Pemasukan']['jumlah'].sum()
-            total_keluar_tx = df_tampil[df_tampil['jenis'] == 'Pengeluaran']['jumlah'].sum()
-            net_tx = total_masuk_tx - total_keluar_tx
-            net_color_tx = "#2e7d32" if net_tx >= 0 else "#c62828"
-            total_placeholder_tx.markdown(
-                f"<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 12px 2px;'>"
-                f"<span style='white-space:nowrap;'><span style='color:#888;'>Masuk</span> <span style='font-weight:800; color:#2e7d32;'>Rp {total_masuk_tx:,.0f}</span></span>"
-                f"<span style='white-space:nowrap;'><span style='color:#888;'>Keluar</span> <span style='font-weight:800; color:#c62828;'>Rp {total_keluar_tx:,.0f}</span></span>"
-                f"<span style='white-space:nowrap;'><span style='color:#888;'>Net</span> <span style='font-weight:800; color:{net_color_tx};'>Rp {net_tx:,.0f}</span></span>"
-                f"</div>",
-                unsafe_allow_html=True
-            )
-
-            if df_tampil.empty:
-                st.warning("Tidak ada transaksi yang cocok dengan pencarian.")
-
-            st.markdown("<hr style='border-top: 1px solid rgba(139, 0, 0, 0.15); margin: 10px 0;'>", unsafe_allow_html=True)
-
-            if 'edit_id_tx' not in st.session_state:
-                st.session_state.edit_id_tx = None
-            if 'delete_id_tx' not in st.session_state:
-                st.session_state.delete_id_tx = None
-
-            for _, row in df_tampil.iterrows():
-                id_ = row['id_transaksi']
-                tgl_str = row['tanggal'].strftime('%d-%m-%Y')
-                color_p = "#2e7d32" if row['jenis'] == "Pemasukan" else "#c62828"
-                sign_p = "+" if row['jenis'] == "Pemasukan" else "-"
-                ket_str = row['keterangan'] if row['keterangan'] else "-"
-                rmb_badge = " • Reimburse" if row.get('reimburse', 'Tidak') == "Ya" else ""
-
-                with st.container(key=f"txrow_{id_}"):
-                    col_info, col_edit, col_del = st.columns([6, 1, 1])
-                    with col_info:
-                        st.markdown(
-                            f"""<div style='padding:6px 2px; border-bottom:1px solid rgba(139,0,0,0.12); font-size:12px;'>
-                            <div style='display:flex; justify-content:space-between;'>
-                                <span style='font-weight:700;'>{row['kategori']}<span style='color:#c62828; font-size:10px;'>{rmb_badge}</span></span>
-                                <span style='font-weight:800; color:{color_p};'>{sign_p}Rp {row['jumlah']:,.0f}</span>
-                            </div>
-                            <div style='color:#888; font-size:11px;'>📅 {tgl_str} | 💳 {row['wallet']} | {ket_str} <span style='color:#B8860B; font-weight:bold;'>#{id_}</span></div>
-                            </div>""",
-                            unsafe_allow_html=True
-                        )
-                    with col_edit:
-                        if st.button("📝", key=f"edit_tx_{id_}", use_container_width=True):
-                            st.session_state.edit_id_tx = None if st.session_state.edit_id_tx == id_ else id_
-                            st.session_state.delete_id_tx = None
-                            st.rerun()
-                    with col_del:
-                        if st.button("🗑️", key=f"del_tx_{id_}", use_container_width=True):
-                            st.session_state.delete_id_tx = None if st.session_state.delete_id_tx == id_ else id_
-                            st.session_state.edit_id_tx = None
-                            st.rerun()
-
-                if st.session_state.edit_id_tx == id_:
-                    with st.form(f"form_edit_tx_{id_}"):
-                        st.markdown(f"<p style='color:#B8860B; font-weight:bold; font-size:12px;'>📝 Edit Data #{id_}</p>", unsafe_allow_html=True)
-                        new_tgl = st.date_input("Tanggal", row['tanggal'], format="DD-MM-YYYY")
-                        new_jenis = st.selectbox("Jenis", ["Pemasukan", "Pengeluaran"], index=["Pemasukan", "Pengeluaran"].index(row['jenis']))
-                        new_wallet = st.selectbox("Wallet", LIST_WALLET, index=LIST_WALLET.index(row['wallet']))
-                        list_kat_opsi = KAT_PEMASUKAN if new_jenis == "Pemasukan" else KAT_PENGELUARAN
-                        if row['kategori'] not in list_kat_opsi:
-                            list_kat_opsi = list_kat_opsi + [row['kategori']]
-                        new_kat = st.selectbox("Kategori", list_kat_opsi, index=list_kat_opsi.index(row['kategori']))
-                        new_jml = st.number_input("Nominal (Rp)", min_value=0, value=int(row['jumlah']), step=1000)
-                        new_remb = st.radio("Reimburse:", ["Tidak", "Ya"], index=["Tidak", "Ya"].index(row.get('reimburse', 'Tidak')), horizontal=True)
-                        new_ket = st.text_input("Keterangan", value=row['keterangan'] if row['keterangan'] else "")
-                        col_ef1, col_ef2 = st.columns(2)
-                        with col_ef1:
-                            simpan_edit = st.form_submit_button("Simpan", use_container_width=True)
-                        with col_ef2:
-                            batal_edit = st.form_submit_button("Batal", use_container_width=True)
-                        if simpan_edit:
-                            try:
-                                conn = get_connection()
-                                with conn.cursor() as cursor:
-                                    cursor.execute(
-                                        "UPDATE transaksi SET tanggal=%s, jenis=%s, wallet=%s, kategori=%s, jumlah=%s, reimburse=%s, keterangan=%s WHERE id_transaksi=%s",
-                                        (new_tgl, new_jenis, new_wallet, new_kat, new_jml, new_remb, new_ket, id_)
-                                    )
-                                conn.commit()
-                                conn.close()
-                                st.session_state.edit_id_tx = None
-                                st.toast("Data berhasil diperbarui!", icon="🎉")
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"Gagal mengubah data: {str(e)}")
-                        if batal_edit:
-                            st.session_state.edit_id_tx = None
-                            st.rerun()
-
-                if st.session_state.delete_id_tx == id_:
-                    st.markdown(f"<div style='background-color:rgba(198,40,40,0.1); padding:8px; border-radius:6px; border:1px solid #c62828; margin-bottom:8px; font-size:11px; color:#c62828;'>Hapus data <b>{row['kategori']} (Rp {row['jumlah']:,.0f})</b>?</div>", unsafe_allow_html=True)
-                    col_d1, col_d2 = st.columns(2)
-                    with col_d1:
-                        if st.button("🔴 Ya, Hapus", key=f"confirm_del_tx_{id_}", use_container_width=True):
-                            try:
-                                conn = get_connection()
-                                with conn.cursor() as cursor:
-                                    cursor.execute("DELETE FROM transaksi WHERE id_transaksi=%s", (id_,))
-                                conn.commit()
-                                conn.close()
-                                st.session_state.delete_id_tx = None
-                                st.toast("Data transaksi telah dihapus!", icon="ℹ️")
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"Gagal menghapus data: {str(e)}")
-                    with col_d2:
-                        if st.button("Batal", key=f"cancel_del_tx_{id_}", use_container_width=True):
-                            st.session_state.delete_id_tx = None
-                            st.rerun()
-
-    with tab_tf:
-        if df_transfer.empty:
-            st.info("Belum ada riwayat transfer antar wallet.")
-        else:
-            cari_tf = st.text_input("🔍 Cari Wallet / Keterangan:", key="cari_riwayat_tf")
-
-            total_placeholder_tf = st.empty()
-
-            with st.container(key="tfdates"):
-                col_ftf1, col_ftf2 = st.columns(2)
-                with col_ftf1:
-                    tgl_dari_tf = st.date_input("Dari", df_transfer['tanggal'].min(), key="riwayat_tf_dari", format="DD-MM-YYYY")
-                with col_ftf2:
-                    tgl_sampai_tf = st.date_input("Sampai", df_transfer['tanggal'].max(), key="riwayat_tf_sampai", format="DD-MM-YYYY")
-
-            df_tampil_tf = df_transfer.copy()
-            df_tampil_tf = df_tampil_tf[(df_tampil_tf['tanggal'] >= tgl_dari_tf) & (df_tampil_tf['tanggal'] <= tgl_sampai_tf)]
-            if cari_tf:
-                df_tampil_tf = df_tampil_tf[
-                    df_tampil_tf['dari_wallet'].str.contains(cari_tf, case=False, na=False) |
-                    df_tampil_tf['ke_wallet'].str.contains(cari_tf, case=False, na=False) |
-                    df_tampil_tf['keterangan'].str.contains(cari_tf, case=False, na=False)
-                ]
-
-            total_tampil_tf = df_tampil_tf['jumlah'].sum()
-            total_placeholder_tf.markdown(
-                f"<div style='text-align:right; font-size:11px; padding:4px 2px 12px 2px;'>"
-                f"<span style='color:#888;'>Total</span> <span style='font-weight:800; color:#B8860B;'>Rp {total_tampil_tf:,.0f}</span>"
-                f"</div>",
-                unsafe_allow_html=True
-            )
-
-            if df_tampil_tf.empty:
-                st.warning("Tidak ada transfer yang cocok dengan pencarian.")
-
-            st.markdown("<hr style='border-top: 1px solid rgba(139, 0, 0, 0.15); margin: 10px 0;'>", unsafe_allow_html=True)
-
-            if 'edit_id_tf' not in st.session_state:
-                st.session_state.edit_id_tf = None
-            if 'delete_id_tf' not in st.session_state:
-                st.session_state.delete_id_tf = None
-
-            for _, row in df_tampil_tf.iterrows():
-                id_ = row['id_transfer']
-                tgl_str = row['tanggal'].strftime('%d-%m-%Y')
-                ket_str = row['keterangan'] if row['keterangan'] else "-"
-
-                with st.container(key=f"tfrow_{id_}"):
-                    col_info, col_edit, col_del = st.columns([6, 1, 1])
-                    with col_info:
-                        st.markdown(
-                            f"""<div style='padding:6px 2px; border-bottom:1px solid rgba(139,0,0,0.12); font-size:12px;'>
-                            <div style='display:flex; justify-content:space-between;'>
-                                <span style='font-weight:700;'><span style='color:#c62828;'>{row['dari_wallet']}</span> → <span style='color:#2e7d32;'>{row['ke_wallet']}</span></span>
-                                <span style='font-weight:800;'>Rp {row['jumlah']:,.0f}</span>
-                            </div>
-                            <div style='color:#888; font-size:11px;'>📅 {tgl_str} | {ket_str} <span style='color:#B8860B; font-weight:bold;'>#{id_}</span></div>
-                            </div>""",
-                            unsafe_allow_html=True
-                        )
-                    with col_edit:
-                        if st.button("📝", key=f"edit_tf_{id_}", use_container_width=True):
-                            st.session_state.edit_id_tf = None if st.session_state.edit_id_tf == id_ else id_
-                            st.session_state.delete_id_tf = None
-                            st.rerun()
-                    with col_del:
-                        if st.button("🗑️", key=f"del_tf_{id_}", use_container_width=True):
-                            st.session_state.delete_id_tf = None if st.session_state.delete_id_tf == id_ else id_
-                            st.session_state.edit_id_tf = None
-                            st.rerun()
-
-                if st.session_state.edit_id_tf == id_:
-                    with st.form(f"form_edit_tf_{id_}"):
-                        st.markdown(f"<p style='color:#B8860B; font-weight:bold; font-size:12px;'>📝 Edit Transfer #{id_}</p>", unsafe_allow_html=True)
-                        new_tgl_tf = st.date_input("Tanggal", row['tanggal'], format="DD-MM-YYYY")
-                        col_ef1, col_ef2 = st.columns(2)
-                        with col_ef1:
-                            new_dari = st.selectbox("Dari Wallet", LIST_WALLET, index=LIST_WALLET.index(row['dari_wallet']))
-                        with col_ef2:
-                            new_ke = st.selectbox("Ke Wallet", LIST_WALLET, index=LIST_WALLET.index(row['ke_wallet']))
-                        new_jml_tf = st.number_input("Jumlah Transfer (Rp)", min_value=0, value=int(row['jumlah']), step=1000)
-                        new_ket_tf = st.text_input("Keterangan", value=row['keterangan'] if row['keterangan'] else "")
-                        col_bf1, col_bf2 = st.columns(2)
-                        with col_bf1:
-                            simpan_edit_tf = st.form_submit_button("Simpan", use_container_width=True)
-                        with col_bf2:
-                            batal_edit_tf = st.form_submit_button("Batal", use_container_width=True)
-                        if simpan_edit_tf:
-                            if new_dari == new_ke:
-                                st.error("Wallet asal dan tujuan tidak boleh sama.")
-                            elif new_jml_tf <= 0:
-                                st.error("Jumlah transfer harus lebih dari Rp 0.")
-                            else:
-                                try:
-                                    conn = get_connection()
-                                    with conn.cursor() as cursor:
-                                        cursor.execute(
-                                            "UPDATE transfer SET tanggal=%s, dari_wallet=%s, ke_wallet=%s, jumlah=%s, keterangan=%s WHERE id_transfer=%s",
-                                            (new_tgl_tf, new_dari, new_ke, new_jml_tf, new_ket_tf, id_)
-                                        )
-                                    conn.commit()
-                                    conn.close()
-                                    st.session_state.edit_id_tf = None
-                                    st.toast("Transfer berhasil diperbarui!", icon="🎉")
-                                    st.rerun()
-                                except Exception as e:
-                                    st.error(f"Gagal mengubah transfer: {str(e)}")
-                        if batal_edit_tf:
-                            st.session_state.edit_id_tf = None
-                            st.rerun()
-
-                if st.session_state.delete_id_tf == id_:
-                    st.markdown(f"<div style='background-color:rgba(198,40,40,0.1); padding:8px; border-radius:6px; border:1px solid #c62828; margin-bottom:8px; font-size:11px; color:#c62828;'>Hapus transfer <b>{row['dari_wallet']} → {row['ke_wallet']} (Rp {row['jumlah']:,.0f})</b>?</div>", unsafe_allow_html=True)
-                    col_d1, col_d2 = st.columns(2)
-                    with col_d1:
-                        if st.button("🔴 Ya, Hapus", key=f"confirm_del_tf_{id_}", use_container_width=True):
-                            try:
-                                conn = get_connection()
-                                with conn.cursor() as cursor:
-                                    cursor.execute("DELETE FROM transfer WHERE id_transfer=%s", (id_,))
-                                conn.commit()
-                                conn.close()
-                                st.session_state.delete_id_tf = None
-                                st.toast("Transfer telah dihapus!", icon="ℹ️")
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"Gagal menghapus transfer: {str(e)}")
-                    with col_d2:
-                        if st.button("Batal", key=f"cancel_del_tf_{id_}", use_container_width=True):
-                            st.session_state.delete_id_tf = None
-                            st.rerun()
-
-# ==========================================
-# MENU: REKAP
-# ==========================================
-elif st.session_state.menu_aktif == 'rekap':
-    st.markdown("<p style='color: #8B0000; font-weight: bold; margin-bottom: 5px; font-size: 14px;'>📊 Rekap Pemasukan Pengeluaran</p>", unsafe_allow_html=True)
-    if df_trans.empty:
-        st.info("Belum ada data transaksi.")
-    else:
-        col_r1, col_r2 = st.columns(2)
-        with col_r1: rekap_awal = st.date_input("Dari", df_trans['tanggal'].min(), key="rk_awal", format="DD-MM-YYYY")
-        with col_r2: rekap_akhir = st.date_input("Sampai", df_trans['tanggal'].max(), key="rk_akhir", format="DD-MM-YYYY")
-
-        df_rk = df_trans[(df_trans['tanggal'] >= rekap_awal) & (df_trans['tanggal'] <= rekap_akhir)].copy()
-        if df_rk.empty:
-            st.warning("Data kosong pada periode ini.")
-        else:
-            rk_masuk = df_rk[df_rk['jenis'] == 'Pemasukan']['jumlah'].sum()
-            rk_keluar = df_rk[df_rk['jenis'] == 'Pengeluaran']['jumlah'].sum()
-
-            st.markdown(f"""
-                <div style='padding: 5px 0; font-size: 12px; border-bottom: 1px solid #EEE; margin-bottom: 10px;'>
-                    🟢 <b>Masuk:</b> <span style='color:#2e7d32;'>Rp {rk_masuk:,.0f}</span> |
-                    🔴 <b>Keluar:</b> <span style='color:#c62828;'>Rp {rk_keluar:,.0f}</span>
-                </div>
-            """, unsafe_allow_html=True)
-
-            tab_wlt, tab_kat, tab_rmb = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse"])
-            with tab_wlt:
-                df_wlt = df_rk.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0).reset_index()
-                for _, r in df_wlt.iterrows():
-                    st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>{r['wallet']}</b>: <span style='color:#2e7d32;'>+{r.get('Pemasukan',0):,.0f}</span> | <span style='color:#c62828;'>-{r.get('Pengeluaran',0):,.0f}</span></p>", unsafe_allow_html=True)
-            with tab_kat:
-                df_kat = df_rk.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index()
-                for _, r in df_kat.sort_values(by='jumlah', ascending=False).iterrows():
-                    warna_k = "#2e7d32" if r['jenis'] == 'Pemasukan' else "#c62828"
-                    st.markdown(f"<p style='margin:0; font-size:12px;'>• [{r['jenis'][:3]}] {r['kategori']}: <span style='color:{warna_k}; font-weight:bold;'>Rp {r['jumlah']:,.0f}</span></p>", unsafe_allow_html=True)
-            with tab_rmb:
-                df_rmb = df_rk[df_rk['jenis'] == 'Pengeluaran'].groupby('reimburse')['jumlah'].sum().reset_index()
-                st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Reimburse (Ya):</b> <span style='color:#c62828; font-weight:bold;'>Rp {df_rmb[df_rmb['reimburse']=='Ya']['jumlah'].sum():,.0f}</span></p>", unsafe_allow_html=True)
-                st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Pribadi (Tidak):</b> Rp {df_rmb[df_rmb['reimburse']=='Tidak']['jumlah'].sum():,.0f}</p>", unsafe_allow_html=True)
-
-            st.markdown("<p style='font-size: 12px; font-weight: bold; color: #8B0000; margin-top: 15px; margin-bottom: 2px;'>📊 Tren Pengeluaran</p>", unsafe_allow_html=True)
-            df_chart_rk = df_rk[df_rk['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
-            if df_chart_rk.empty:
-                st.caption("Tidak ada grafik pengeluaran.")
+            ok = st.form_submit_button("Simpan Catatan")
+        if ok:
+            if jml <= 0:
+                st.error("Jumlah input harus lebih besar dari Rp 0!")
             else:
-                df_chart_rk = df_chart_rk.sort_values(by='jumlah', ascending=False)
+                do_write("INSERT INTO transaksi (pengguna, jenis, tanggal, wallet, kategori, jumlah, reimburse, keterangan) "
+                         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                         (owner, jenis, tgl, wlt, kat, int(jml), remb, ket.strip()),
+                         f"{jenis} {rp(jml)} berhasil disimpan!")
 
-                def trim_text(text):
-                    return text[:10] + "..." if len(text) > 12 else text
+    elif jenis == "Transfer Wallet":
+        with st.form("f_tf", clear_on_submit=True):
+            owner = owner_input("o_tf")
+            tgl = st.date_input("Tanggal Transfer", today_wib(), format="DD-MM-YYYY")
+            c1, c2 = st.columns(2)
+            dari = c1.selectbox("Dari Wallet", LIST_WALLET)
+            ke = c2.selectbox("Ke Wallet", LIST_WALLET, index=1)
+            jml = st.number_input("Jumlah Transfer (Rp)", min_value=0, step=1000)
+            ket = st.text_input("Keterangan Transfer")
+            ok = st.form_submit_button("Simpan Transfer")
+        if ok:
+            if dari == ke:
+                st.error("Wallet asal dan tujuan tidak boleh sama.")
+            elif jml <= 0:
+                st.error("Jumlah transfer harus lebih dari Rp 0.")
+            else:
+                do_write("INSERT INTO transfer (pengguna, tanggal, dari_wallet, ke_wallet, jumlah, keterangan) "
+                         "VALUES (%s,%s,%s,%s,%s,%s)",
+                         (owner, tgl, dari, ke, int(jml), ket.strip()),
+                         f"Transfer {rp(jml)} dari {dari} ke {ke} tersimpan!")
 
-                df_chart_rk['kategori_mini'] = df_chart_rk['kategori'].apply(trim_text)
-                fig = px.bar(
-                    df_chart_rk, x='kategori_mini', y='jumlah', text='jumlah',
-                    color='kategori', color_discrete_sequence=px.colors.qualitative.Dark24
-                )
-                fig.update_layout(
-                    xaxis_title=None, yaxis_title=None,
-                    margin=dict(t=5, b=25, l=5, r=5), height=220,
-                    showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                    font=dict(size=10),
-                    xaxis=dict(tickangle=-30, tickfont=dict(size=9), automargin=True)
-                )
-                fig.update_traces(
-                    texttemplate='Rp %{text:,.0f}', textposition='inside',
-                    insidetextanchor='middle', textfont=dict(size=9, color='white', weight='bold')
-                )
-                st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+    elif jenis == "Aset":
+        aksi = st.radio("Jenis catatan aset:", AKSI_ASET, horizontal=True, key="aksi_aset")
+        st.caption({
+            "Beli": "Uang KELUAR dari wallet → nilai aset BERTAMBAH.",
+            "Jual": "Uang MASUK ke wallet → nilai aset BERKURANG sebesar nominal jual "
+                    "(catat dulu 'Penyesuaian Nilai' bila harga sudah naik/turun).",
+            "Penyesuaian Nilai": "Ubah nilai aset TANPA mutasi wallet. Pakai untuk mencatat emas/investasi yang "
+                                 "sudah dimiliki sejak awal atau naik-turun harga. Boleh minus.",
+        }[aksi])
+        with st.form("f_aset", clear_on_submit=True):
+            owner = owner_input("o_aset")
+            tgl = st.date_input("Tanggal", today_wib(), format="DD-MM-YYYY")
+            ja = st.selectbox("Jenis Aset", JENIS_ASET)
+            wlt = st.selectbox("Wallet", LIST_WALLET) if aksi in ("Beli", "Jual") else "-"
+            if aksi == "Penyesuaian Nilai":
+                jml = st.number_input("Nominal (Rp, boleh minus)", step=1000, value=0)
+            else:
+                jml = st.number_input("Nominal (Rp)", min_value=0, step=1000)
+            ket = st.text_input("Keterangan (mis. Emas Antam 10 gr)")
+            ok = st.form_submit_button("Simpan Aset")
+        if ok:
+            if aksi == "Penyesuaian Nilai" and jml == 0:
+                st.error("Nominal penyesuaian tidak boleh 0.")
+            elif aksi != "Penyesuaian Nilai" and jml <= 0:
+                st.error("Nominal harus lebih dari Rp 0.")
+            else:
+                do_write("INSERT INTO aset (pengguna, tanggal, jenis_aset, aksi, wallet, jumlah, keterangan) "
+                         "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                         (owner, tgl, ja, aksi, wlt, int(jml), ket.strip()),
+                         f"{aksi} {ja} {rp(jml)} tersimpan!")
 
-# ==========================================
-# MENU: WALLET
-# ==========================================
-elif st.session_state.menu_aktif == 'wallet':
-    st.markdown("<p style='color: #8B0000; font-weight: bold; font-size: 14px; margin-bottom: 8px;'>💳 Sisa Saldo per Wallet</p>", unsafe_allow_html=True)
+    else:  # Utang
+        aksi = st.radio("Jenis catatan utang:", AKSI_UTANG, horizontal=True, key="aksi_utang",
+                        format_func=lambda a: {"Pinjam": "Pinjam (uang masuk)",
+                                               "Bayar": "Bayar (uang keluar)",
+                                               "Utang Lama": "Catat Utang Lama"}[a])
+        st.caption({
+            "Pinjam": "Anda berutang baru: uang MASUK ke wallet, total utang BERTAMBAH.",
+            "Bayar": "Anda membayar utang: uang KELUAR dari wallet, total utang BERKURANG "
+                     "(bukan pengeluaran, jadi tidak masuk 'Pengeluaran Bulan Ini').",
+            "Utang Lama": "Mencatat utang yang sudah ada sebelum aplikasi dipakai, TANPA mutasi wallet.",
+        }[aksi])
+        if pos['utang_pihak']:
+            st.caption("Utang berjalan: " + "; ".join(f"{k} {rp(v)}" for k, v in pos['utang_pihak'].items() if v != 0))
+        with st.form("f_utang", clear_on_submit=True):
+            owner = owner_input("o_utang")
+            tgl = st.date_input("Tanggal", today_wib(), format="DD-MM-YYYY")
+            pihak = st.text_input("Nama Pihak (pemberi utang / tujuan bayar)")
+            wlt = st.selectbox("Wallet", LIST_WALLET) if aksi in ("Pinjam", "Bayar") else "-"
+            jml = st.number_input("Nominal (Rp)", min_value=0, step=1000)
+            ket = st.text_input("Keterangan")
+            ok = st.form_submit_button("Simpan Utang")
+        if ok:
+            if not pihak.strip():
+                st.error("Nama pihak wajib diisi.")
+            elif jml <= 0:
+                st.error("Nominal harus lebih dari Rp 0.")
+            else:
+                do_write("INSERT INTO utang (pengguna, tanggal, pihak, aksi, wallet, jumlah, keterangan) "
+                         "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                         (owner, tgl, pihak.strip(), aksi, wlt, int(jml), ket.strip()),
+                         f"{aksi} utang {rp(jml)} ({pihak.strip()}) tersimpan!")
 
-    wallet_html = "<div style='display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start;'>"
-    for w_name in LIST_WALLET:
-        w_bal = wallet_balances.get(w_name, 0)
-        if w_bal < 0:
-            border_c = "#c62828"
-            bg_c = "rgba(198, 40, 40, 0.1)"
-            text_c = "#c62828"
+
+# ==============================================================================
+#  EXPORT: EXCEL & PDF
+# ==============================================================================
+def scope_label(sc):
+    return ALL_VIEW if len(sc) > 1 else SHORT.get(sc[0], sc[0])
+
+
+def fmt_dates(df):
+    d = df.copy()
+    d['tanggal'] = d['tanggal'].apply(lambda x: x.strftime('%d-%m-%Y'))
+    return d
+
+
+def build_excel(s, e):
+    from openpyxl.utils import get_column_letter
+    sheets = {
+        "Transaksi": fmt_dates(in_range(df_t, s, e)),
+        "Transfer": fmt_dates(in_range(df_tf, s, e)),
+        "Aset": fmt_dates(in_range(df_a, s, e)),
+        "Utang": fmt_dates(in_range(df_u, s, e)),
+    }
+    p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
+    ringkas = pd.DataFrame([
+        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank", p['bank']],
+        ["Investasi Lainnya", p['invest']], ["TOTAL HARTA", p['harta']],
+        ["TOTAL UTANG", p['utang']], ["HARTA BERSIH", p['net']]], columns=["Keterangan", "Nilai (Rp)"])
+    out = io.BytesIO()
+    with pd.ExcelWriter(out, engine='openpyxl') as w:
+        ringkas.to_excel(w, index=False, sheet_name="Posisi Harta")
+        for name, d in sheets.items():
+            d.to_excel(w, index=False, sheet_name=name)
+        for name, d in list(sheets.items()) + [("Posisi Harta", ringkas)]:
+            ws = w.sheets[name]
+            for i, c in enumerate(d.columns, 1):
+                wd = max([len(str(c))] + [len(str(x)) for x in d[c].head(200)]) + 2
+                ws.column_dimensions[get_column_letter(i)].width = min(wd, 50)
+    return out.getvalue()
+
+
+def build_pdf(s, e, show_user, label):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, CondPageBreak)
+
+    MAROON, GREEN, RED = colors.HexColor('#8B0000'), colors.HexColor('#2E7D32'), colors.HexColor('#C62828')
+    GRID, ZEBRA, GREY, DARK = colors.HexColor('#E5E5E5'), colors.HexColor('#F9F9F9'), colors.HexColor('#666666'), colors.HexColor('#333333')
+    TOTBG = colors.HexColor('#F3E5E5')
+    W = 540
+
+    def ps(color=DARK, bold=False, align=0, size=8):
+        return ParagraphStyle('s', fontName='Helvetica-Bold' if bold else 'Helvetica', fontSize=size,
+                              leading=size + 3, textColor=color, alignment=align)
+
+    hdr = ps(colors.white, True, 1)
+    st_title = ParagraphStyle('t', fontName='Helvetica-Bold', fontSize=16, textColor=MAROON, alignment=1, spaceAfter=4)
+    st_sub = ParagraphStyle('u', fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#444444'), alignment=1, spaceAfter=10)
+    st_sec = ParagraphStyle('c', fontName='Helvetica-Bold', fontSize=10, textColor=MAROON, spaceAfter=6, spaceBefore=12)
+    st_meta = ParagraphStyle('m', fontName='Helvetica-Oblique', fontSize=8, textColor=GREY, alignment=2)
+
+    def P(txt, style):
+        return Paragraph(xesc(str(txt)), style)
+
+    def tbl(data, widths, extra=None, total_row=False):
+        t = Table(data, colWidths=widths, repeatRows=1)
+        base = [('BACKGROUND', (0, 0), (-1, 0), MAROON), ('GRID', (0, 0), (-1, -1), .5, GRID),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, ZEBRA]), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 6), ('RIGHTPADDING', (0, 0), (-1, -1), 6)]
+        if total_row:
+            base += [('BACKGROUND', (0, -1), (-1, -1), TOTBG), ('LINEABOVE', (0, -1), (-1, -1), 1.2, MAROON)]
+        t.setStyle(TableStyle(base + (extra or [])))
+        return t
+
+    story = []
+
+    def section(txt):
+        story.append(CondPageBreak(90))
+        story.append(Paragraph(xesc(txt), st_sec))
+
+    def gen_table(df, specs):
+        """specs: (judul, fungsi(row)->teks, lebar, align, warna_fn|None)."""
+        sc = W / sum(sp[2] for sp in specs)
+        data = [[P(sp[0], hdr) for sp in specs]]
+        for r in df.to_dict('records'):
+            row = []
+            for sp in specs:
+                col = sp[4](r) if sp[4] else DARK
+                row.append(P(sp[1](r), ps(col, bool(sp[4]), sp[3])))
+            data.append(row)
+        return tbl(data, [sp[2] * sc for sp in specs])
+
+    def user_spec():
+        return [("PENGGUNA", lambda r: SHORT.get(r['pengguna'], r['pengguna']), 46, 1, None)] if show_user else []
+
+    def money_color(r):
+        return GREEN if r.get('jenis') == 'Pemasukan' else RED
+
+    wib = (datetime.now(WIB)).strftime("%d-%m-%Y %H:%M WIB")
+    story += [Paragraph(f"Waktu Cetak: {wib}", st_meta), Spacer(1, 6),
+              Paragraph("LAPORAN KEUANGAN KELUARGA", st_title),
+              Paragraph(xesc(f"Pengguna: {label}  |  Periode: {s.strftime('%d-%m-%Y')} s/d {e.strftime('%d-%m-%Y')}"), st_sub)]
+
+    # ---------- RINGKASAN ----------
+    dfp = in_range(df_t, s, e)
+    tm, tk = total(dfp, jenis='Pemasukan'), total(dfp, jenis='Pengeluaran')
+    net = tm - tk
+    section("RINGKASAN PERIODE")
+    story.append(tbl([[P("Keterangan", hdr), P("Jumlah", hdr)],
+                      [P("Total Pemasukan", ps()), P(rp(tm), ps(GREEN, True, 2))],
+                      [P("Total Pengeluaran", ps()), P(rp(tk), ps(RED, True, 2))],
+                      [P("Selisih (Net)", ps(DARK, True)), P(rp(net), ps(GREEN if net >= 0 else RED, True, 2, 9))]],
+                     [320, 220], total_row=True))
+
+    # ---------- POSISI HARTA & UTANG ----------
+    p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
+    section(f"POSISI HARTA & UTANG (per {e.strftime('%d-%m-%Y')})")
+    rows = [("Cash (tunai & dompet digital)", p['cash'], False), ("Emas", p['emas'], False),
+            ("Tabungan Bank", p['bank'], False), ("Investasi Lainnya", p['invest'], False),
+            ("TOTAL HARTA", p['harta'], True), ("TOTAL UTANG", p['utang'], True), ("HARTA BERSIH", p['net'], True)]
+    data = [[P("Keterangan", hdr), P("Nilai", hdr)]]
+    for lbl, v, b in rows:
+        data.append([P(lbl, ps(DARK, b)), P(rp(v), ps(RED if (v < 0 or lbl == "TOTAL UTANG") and v != 0 else DARK, b, 2))])
+    story.append(tbl(data, [320, 220], extra=[('BACKGROUND', (0, 5), (-1, 7), TOTBG),
+                                             ('LINEABOVE', (0, 5), (-1, 5), 1.2, MAROON)]))
+    story.append(Spacer(1, 6))
+    wd = [[P("Saldo per Wallet", hdr), P("Saldo", hdr)]]
+    for w_, v in p['wallet'].items():
+        wd.append([P(w_, ps()), P(rp(v), ps(RED if v < 0 else DARK, False, 2))])
+    story.append(tbl(wd, [320, 220]))
+    if any(v != 0 for v in p['utang_pihak'].values()):
+        story.append(Spacer(1, 6))
+        ud = [[P("Utang per Pihak", hdr), P("Sisa Utang", hdr)]]
+        for k, v in p['utang_pihak'].items():
+            if v != 0:
+                ud.append([P(k, ps()), P(rp(v), ps(RED, True, 2))])
+        story.append(tbl(ud, [320, 220]))
+
+    # ---------- PERBANDINGAN PER KATEGORI ----------
+    (cs, ce), (ps_, pe), (ys, ye) = comparison_periods(s, e)
+    d_cur, d_prev, d_ly = in_range(df_t, cs, ce), in_range(df_t, ps_, pe), in_range(df_t, ys, ye)
+    l_cur, l_prev, l_ly = label_period(cs, ce), label_period(ps_, pe), label_period(ys, ye)
+
+    def pct(now, prev):
+        if prev == 0:
+            return "N/A"
+        v = (now - prev) / prev * 100
+        return f"{'+' if v >= 0 else ''}{v:.1f}%"
+
+    def pct_color(txt, invert):
+        if txt == "N/A":
+            return GREY
+        v = float(txt.replace('%', '').replace('+', ''))
+        good = (v <= 0) if invert else (v >= 0)
+        return GREEN if good else RED
+
+    def kat_table(jenis, judul):
+        section(judul)
+        kats = sorted(set(d[d['jenis'] == jenis]['kategori'].unique().tolist() if not d.empty else []
+                          for d in (d_cur, d_prev, d_ly)).__class__(
+            k for d in (d_cur, d_prev, d_ly) if not d.empty for k in d[d['jenis'] == jenis]['kategori'].unique()))
+        if not kats:
+            story.append(P("Tidak ada data.", ps()))
+            return
+        invert = (jenis == 'Pengeluaran')
+        head = [P("Kategori", hdr), Paragraph(l_cur, hdr), Paragraph(l_prev, hdr), Paragraph(l_ly, hdr),
+                P("vs Periode Lalu", hdr), P("vs Tahun Lalu", hdr)]
+        data = [head]
+        tc = tp = ty = 0
+        for k in kats:
+            a, b, c = (total(d_cur, jenis=jenis, kategori=k), total(d_prev, jenis=jenis, kategori=k),
+                       total(d_ly, jenis=jenis, kategori=k))
+            tc, tp, ty = tc + a, tp + b, ty + c
+            p1, p2 = pct(a, b), pct(a, c)
+            data.append([P(k, ps()), P(rp(a) if a else "-", ps(DARK, False, 2)), P(rp(b) if b else "-", ps(DARK, False, 2)),
+                         P(rp(c) if c else "-", ps(DARK, False, 2)),
+                         P(p1, ps(pct_color(p1, invert), True, 1)), P(p2, ps(pct_color(p2, invert), True, 1))])
+        p1, p2 = pct(tc, tp), pct(tc, ty)
+        data.append([P("TOTAL", ps(DARK, True)), P(rp(tc), ps(DARK, True, 2)), P(rp(tp), ps(DARK, True, 2)),
+                     P(rp(ty), ps(DARK, True, 2)),
+                     P(p1, ps(pct_color(p1, invert), True, 1)), P(p2, ps(pct_color(p2, invert), True, 1))])
+        story.append(tbl(data, [112, 82, 82, 82, 91, 91], total_row=True))
+
+    kat_table('Pemasukan', "PEMASUKAN PER KATEGORI: PERIODE TERPILIH vs PERIODE LALU vs TAHUN LALU")
+    kat_table('Pengeluaran', "PENGELUARAN PER KATEGORI: PERIODE TERPILIH vs PERIODE LALU vs TAHUN LALU")
+
+    # ---------- REKAP PER WALLET ----------
+    section("REKAP PER WALLET (PERIODE TERPILIH)")
+    if dfp.empty:
+        story.append(P("Tidak ada data.", ps()))
+    else:
+        g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
+        data = [[P("Wallet", hdr), P("Pemasukan", hdr), P("Pengeluaran", hdr), P("Selisih", hdr)]]
+        for w_, r in g.iterrows():
+            mi, ke = int(r.get('Pemasukan', 0)), int(r.get('Pengeluaran', 0))
+            data.append([P(w_, ps(DARK, True)), P(rp(mi), ps(GREEN, False, 2)), P(rp(ke), ps(RED, False, 2)),
+                         P(rp(mi - ke), ps(GREEN if mi - ke >= 0 else RED, True, 2))])
+        story.append(tbl(data, [120, 140, 140, 140]))
+
+    # ---------- REIMBURSE ----------
+    dfe = dfp[dfp['jenis'] == 'Pengeluaran'] if not dfp.empty else dfp
+    if not dfe.empty:
+        section("REKAP REIMBURSE")
+        data = [[P("Status", hdr), P("Jumlah", hdr)]]
+        for k, v in dfe.groupby('reimburse')['jumlah'].sum().items():
+            data.append([P(f"Reimburse: {k}", ps()), P(rp(v), ps(DARK, True, 2))])
+        story.append(tbl(data, [320, 220]))
+        ya = dfe[dfe['reimburse'] == 'Ya'].sort_values(['tanggal', 'id_transaksi'])
+        if not ya.empty:
+            section("RINCIAN REIMBURSE (YA)")
+            specs = [("TANGGAL", lambda r: r['tanggal'].strftime('%d-%m-%Y'), 62, 1, None)] + user_spec() + [
+                ("WALLET", lambda r: r['wallet'], 62, 0, None), ("KATEGORI", lambda r: r['kategori'], 110, 0, None),
+                ("NOMINAL", lambda r: rp(r['jumlah']), 80, 2, None), ("KETERANGAN", lambda r: r['keterangan'] or '-', 150, 0, None)]
+            story.append(gen_table(ya, specs))
+            story.append(Spacer(1, 3))
+            story.append(P(f"Total reimburse (Ya): {rp(ya['jumlah'].sum())}", ps(MAROON, True, 2, 9)))
+
+    # ---------- MUTASI TRANSFER / ASET / UTANG ----------
+    dtf = in_range(df_tf, s, e)
+    if not dtf.empty:
+        section("MUTASI TRANSFER ANTAR WALLET")
+        specs = [("TANGGAL", lambda r: r['tanggal'].strftime('%d-%m-%Y'), 62, 1, None)] + user_spec() + [
+            ("DARI", lambda r: r['dari_wallet'], 70, 0, None), ("KE", lambda r: r['ke_wallet'], 70, 0, None),
+            ("JUMLAH", lambda r: rp(r['jumlah']), 85, 2, None), ("KETERANGAN", lambda r: r['keterangan'] or '-', 150, 0, None)]
+        story.append(gen_table(dtf, specs))
+    da = in_range(df_a, s, e)
+    if not da.empty:
+        section("MUTASI ASET (EMAS & INVESTASI)")
+        specs = [("TANGGAL", lambda r: r['tanggal'].strftime('%d-%m-%Y'), 62, 1, None)] + user_spec() + [
+            ("ASET", lambda r: r['jenis_aset'], 80, 0, None), ("AKSI", lambda r: r['aksi'], 80, 0, None),
+            ("WALLET", lambda r: r['wallet'], 52, 0, None), ("NOMINAL", lambda r: rp(r['jumlah']), 80, 2, None),
+            ("KETERANGAN", lambda r: r['keterangan'] or '-', 110, 0, None)]
+        story.append(gen_table(da, specs))
+    du = in_range(df_u, s, e)
+    if not du.empty:
+        section("MUTASI UTANG")
+        specs = [("TANGGAL", lambda r: r['tanggal'].strftime('%d-%m-%Y'), 62, 1, None)] + user_spec() + [
+            ("PIHAK", lambda r: r['pihak'], 90, 0, None), ("AKSI", lambda r: r['aksi'], 58, 0, None),
+            ("WALLET", lambda r: r['wallet'], 52, 0, None), ("NOMINAL", lambda r: rp(r['jumlah']), 80, 2, None),
+            ("KETERANGAN", lambda r: r['keterangan'] or '-', 110, 0, None)]
+        story.append(gen_table(du, specs))
+
+    # ---------- DETAIL TRANSAKSI ----------
+    section("DETAIL MUTASI TRANSAKSI")
+    if dfp.empty:
+        story.append(P("Tidak ada transaksi pada periode ini.", ps()))
+    else:
+        specs = [("TANGGAL", lambda r: r['tanggal'].strftime('%d-%m-%Y'), 56, 1, None),
+                 ("ALIRAN", lambda r: "Masuk" if r['jenis'] == 'Pemasukan' else "Keluar", 38, 1, None)] + user_spec() + [
+            ("WALLET", lambda r: r['wallet'], 54, 0, None), ("KATEGORI", lambda r: r['kategori'], 92, 0, None),
+            ("NOMINAL", lambda r: rp(r['jumlah']), 72, 2, money_color), ("REIMB.", lambda r: r['reimburse'], 40, 1, None),
+            ("KETERANGAN", lambda r: r['keterangan'] or '-', 140, 0, None)]
+        story.append(gen_table(dfp.sort_values(['tanggal', 'id_transaksi']), specs))
+
+    def footer(cv, doc_):
+        cv.saveState()
+        cv.setFont('Helvetica', 7)
+        cv.setFillColor(GREY)
+        cv.drawString(36, 22, "Informasi Keuangan Keluarga")
+        cv.drawRightString(letter[0] - 36, 22, f"Halaman {doc_.page}")
+        cv.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=40,
+                      bottomMargin=40).build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def view_unduh():
+    title("📥 Ekspor Laporan Dokumen")
+    if df_t.empty and df_tf.empty and df_a.empty and df_u.empty:
+        st.info("Belum ada data.")
+        return
+    with st.container(key="dates_unduh"):
+        c1, c2 = st.columns(2)
+        s = c1.date_input("Mulai Tanggal", _m1, key="eks_awal", format="DD-MM-YYYY")
+        e = c2.date_input("Sampai Tanggal", _today, key="eks_akhir", format="DD-MM-YYYY")
+    if s > e:
+        st.error("Tanggal mulai tidak boleh setelah tanggal akhir.")
+        return
+    (cs, ce), (ps_, pe), (ys, ye) = comparison_periods(s, e)
+    st.caption(f"Pembanding di PDF → periode lalu: {label_period(ps_, pe, ' ')} | tahun lalu: {label_period(ys, ye, ' ')}")
+    sig = (scope, s, e, ss.get('data_ver', 0))
+    base = f"Laporan_Keuangan_{scope_label(scope)}_{s.strftime('%d-%m-%Y')}_{e.strftime('%d-%m-%Y')}"
+    b1, b2 = st.columns(2)
+    with b1:
+        if st.button("🟢 Siapkan Excel", use_container_width=True, key="prep_xl"):
+            ss['xl_file'] = (sig, build_excel(s, e))
+        f = ss.get('xl_file')
+        if f and f[0] == sig:
+            st.download_button("⬇️ Unduh File Excel", f[1], file_name=base + ".xlsx", key="dl_xl",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               use_container_width=True, on_click="ignore")
+    with b2:
+        if st.button("🔴 Siapkan PDF", use_container_width=True, key="prep_pdf"):
+            with st.spinner("Membuat PDF..."):
+                ss['pdf_file'] = (sig, build_pdf(s, e, SHOW_USER, scope_label(scope)))
+        f = ss.get('pdf_file')
+        if f and f[0] == sig:
+            st.download_button("⬇️ Unduh File PDF", f[1], file_name=base + ".pdf", key="dl_pdf",
+                               mime="application/pdf", use_container_width=True, on_click="ignore")
+
+
+# ==============================================================================
+#  MENU: RIWAYAT  (edit & hapus)
+# ==============================================================================
+def who_html(r):
+    return f" | 👤 {E(SHORT.get(r['pengguna'], r['pengguna']))}" if SHOW_USER else ""
+
+
+def info_box(top_l, top_r, meta, idtxt):
+    return (f"<div class='rowinfo'><div class='rowtop'><span class='rowtitle'>{top_l}</span>"
+            f"<span class='rowamt'>{top_r}</span></div><div class='rowmeta'>{meta} "
+            f"<span class='rowid'>#{idtxt}</span></div></div>")
+
+
+def info_tx(r):
+    c = "#2e7d32" if r['jenis'] == "Pemasukan" else "#c62828"
+    sg = "+" if r['jenis'] == "Pemasukan" else "-"
+    rmb = " • Reimburse" if r['reimburse'] == "Ya" else ""
+    return info_box(f"{E(r['kategori'])}<span class='rmb'>{rmb}</span>",
+                    f"<span style='color:{c};'>{sg}{rp(r['jumlah'])}</span>",
+                    f"📅 {r['tanggal'].strftime('%d-%m-%Y')} | 💳 {E(r['wallet'])}{who_html(r)} | "
+                    f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_transaksi'])
+
+
+def info_tf(r):
+    return info_box(f"<span style='color:#c62828;'>{E(r['dari_wallet'])}</span> → "
+                    f"<span style='color:#2e7d32;'>{E(r['ke_wallet'])}</span>", rp(r['jumlah']),
+                    f"📅 {r['tanggal'].strftime('%d-%m-%Y')}{who_html(r)} | "
+                    f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_transfer'])
+
+
+def info_aset(r):
+    c = "#c62828" if r['aksi'] == 'Beli' else "#2e7d32" if r['aksi'] == 'Jual' else "#B8860B"
+    return info_box(f"{E(r['jenis_aset'])} • {E(r['aksi'])}", f"<span style='color:{c};'>{rp(r['jumlah'])}</span>",
+                    f"📅 {r['tanggal'].strftime('%d-%m-%Y')} | 💳 {E(r['wallet'])}{who_html(r)} | "
+                    f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_aset'])
+
+
+def info_utang(r):
+    c = "#2e7d32" if r['aksi'] == 'Bayar' else "#c62828"
+    return info_box(f"{E(r['pihak'])} • {E(r['aksi'])}", f"<span style='color:{c};'>{rp(r['jumlah'])}</span>",
+                    f"📅 {r['tanggal'].strftime('%d-%m-%Y')} | 💳 {E(r['wallet'])}{who_html(r)} | "
+                    f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_utang'])
+
+
+def do_update(table, idcol, id_, sets, msg):
+    cols = ", ".join(f"{k}=%s" for k in sets)
+    sql, params = f"UPDATE {table} SET {cols} WHERE {idcol}=%s", list(sets.values()) + [id_]
+    if not is_admin:
+        sql, params = sql + " AND pengguna=%s", params + [me]
+    do_write(sql, params, msg)
+
+
+def do_delete(table, idcol, id_, msg):
+    sql, params = f"DELETE FROM {table} WHERE {idcol}=%s", [id_]
+    if not is_admin:
+        sql, params = sql + " AND pengguna=%s", params + [me]
+    do_write(sql, params, msg)
+
+
+def edit_owner(r, kind, id_):
+    if is_admin:
+        o = with_val(USERS, r['pengguna'])
+        return st.selectbox("Pengguna Uang", o, index=o.index(r['pengguna']), key=f"eo_{kind}_{id_}")
+    return me
+
+
+def edit_tx(r, id_):
+    k = "tx"
+    with st.form(f"fe_{k}_{id_}"):
+        st.markdown(f"<p class='edit-title'>📝 Edit Data #{id_}</p>", unsafe_allow_html=True)
+        owner = edit_owner(r, k, id_)
+        n_tgl = st.date_input("Tanggal", r['tanggal'], format="DD-MM-YYYY", key=f"et_{k}_{id_}")
+        n_jenis = st.selectbox("Jenis", ["Pemasukan", "Pengeluaran"], index=["Pemasukan", "Pengeluaran"].index(r['jenis']),
+                               key=f"ej_{k}_{id_}")
+        wo = with_val(LIST_WALLET, r['wallet'])
+        n_w = st.selectbox("Wallet", wo, index=wo.index(r['wallet']), key=f"ew_{k}_{id_}")
+        ko = with_val(ALL_KAT, r['kategori'])
+        n_k = st.selectbox("Kategori (sesuaikan dengan Jenis)", ko, index=ko.index(r['kategori']), key=f"ek_{k}_{id_}")
+        n_j = st.number_input("Nominal (Rp)", min_value=0, value=int(r['jumlah']), step=1000, key=f"en_{k}_{id_}")
+        n_r = st.radio("Reimburse:", ["Tidak", "Ya"], index=1 if r['reimburse'] == "Ya" else 0, horizontal=True,
+                       key=f"er_{k}_{id_}")
+        n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
+        c1, c2 = st.columns(2)
+        ok = c1.form_submit_button("Simpan", use_container_width=True)
+        no = c2.form_submit_button("Batal", use_container_width=True)
+    if no:
+        ss[f"edit_{k}"] = None
+        st.rerun()
+    if ok:
+        valid = KAT_PEMASUKAN if n_jenis == "Pemasukan" else KAT_PENGELUARAN
+        if n_k not in valid and not (n_jenis == r['jenis'] and n_k == r['kategori']):
+            st.error(f"Kategori '{n_k}' tidak cocok dengan jenis {n_jenis}.")
+        elif n_j <= 0:
+            st.error("Nominal harus lebih dari Rp 0.")
         else:
-            border_c = "#B8860B"
-            bg_c = "rgba(184, 134, 11, 0.08)"
-            text_c = "inherit"
-        wallet_html += f"""<div style='border: 1px solid {border_c}; background-color: {bg_c}; padding: 4px 10px; border-radius: 20px; font-size: 12px; display: inline-block;'><span style='font-weight: bold; color: {border_c};'>{w_name}:</span> <span style='color: {text_c}; font-weight: 700;'>Rp {w_bal:,.0f}</span></div>"""
-    wallet_html += "</div>"
-    st.markdown(wallet_html, unsafe_allow_html=True)
+            ss[f"edit_{k}"] = None
+            do_update("transaksi", "id_transaksi", id_,
+                      {"pengguna": owner, "tanggal": n_tgl, "jenis": n_jenis, "wallet": n_w, "kategori": n_k,
+                       "jumlah": int(n_j), "reimburse": n_r if n_jenis == "Pengeluaran" else "Tidak",
+                       "keterangan": n_ket.strip()}, "Data berhasil diperbarui!")
 
-# ==========================================
-# BERANDA (belum ada menu dipilih)
-# ==========================================
+
+def edit_tf(r, id_):
+    k = "tf"
+    with st.form(f"fe_{k}_{id_}"):
+        st.markdown(f"<p class='edit-title'>📝 Edit Transfer #{id_}</p>", unsafe_allow_html=True)
+        owner = edit_owner(r, k, id_)
+        n_tgl = st.date_input("Tanggal", r['tanggal'], format="DD-MM-YYYY", key=f"et_{k}_{id_}")
+        c1, c2 = st.columns(2)
+        do_ = with_val(LIST_WALLET, r['dari_wallet'])
+        ko_ = with_val(LIST_WALLET, r['ke_wallet'])
+        n_d = c1.selectbox("Dari Wallet", do_, index=do_.index(r['dari_wallet']), key=f"ed_{k}_{id_}")
+        n_k = c2.selectbox("Ke Wallet", ko_, index=ko_.index(r['ke_wallet']), key=f"ek_{k}_{id_}")
+        n_j = st.number_input("Jumlah Transfer (Rp)", min_value=0, value=int(r['jumlah']), step=1000, key=f"en_{k}_{id_}")
+        n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
+        b1, b2 = st.columns(2)
+        ok = b1.form_submit_button("Simpan", use_container_width=True)
+        no = b2.form_submit_button("Batal", use_container_width=True)
+    if no:
+        ss[f"edit_{k}"] = None
+        st.rerun()
+    if ok:
+        if n_d == n_k:
+            st.error("Wallet asal dan tujuan tidak boleh sama.")
+        elif n_j <= 0:
+            st.error("Jumlah transfer harus lebih dari Rp 0.")
+        else:
+            ss[f"edit_{k}"] = None
+            do_update("transfer", "id_transfer", id_,
+                      {"pengguna": owner, "tanggal": n_tgl, "dari_wallet": n_d, "ke_wallet": n_k,
+                       "jumlah": int(n_j), "keterangan": n_ket.strip()}, "Transfer berhasil diperbarui!")
+
+
+def edit_aset(r, id_):
+    k = "aset"
+    with st.form(f"fe_{k}_{id_}"):
+        st.markdown(f"<p class='edit-title'>📝 Edit Aset #{id_}</p>", unsafe_allow_html=True)
+        owner = edit_owner(r, k, id_)
+        n_tgl = st.date_input("Tanggal", r['tanggal'], format="DD-MM-YYYY", key=f"et_{k}_{id_}")
+        jo = with_val(JENIS_ASET, r['jenis_aset'])
+        n_ja = st.selectbox("Jenis Aset", jo, index=jo.index(r['jenis_aset']), key=f"ej_{k}_{id_}")
+        ao = with_val(AKSI_ASET, r['aksi'])
+        n_ak = st.selectbox("Aksi", ao, index=ao.index(r['aksi']), key=f"ea_{k}_{id_}")
+        wo = with_val(WALLET_OPT, r['wallet'])
+        n_w = st.selectbox("Wallet (isi '-' untuk Penyesuaian Nilai)", wo, index=wo.index(r['wallet']), key=f"ew_{k}_{id_}")
+        n_j = st.number_input("Nominal (Rp; minus hanya untuk Penyesuaian)", value=int(r['jumlah']), step=1000,
+                              key=f"en_{k}_{id_}")
+        n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
+        c1, c2 = st.columns(2)
+        ok = c1.form_submit_button("Simpan", use_container_width=True)
+        no = c2.form_submit_button("Batal", use_container_width=True)
+    if no:
+        ss[f"edit_{k}"] = None
+        st.rerun()
+    if ok:
+        if n_ak == "Penyesuaian Nilai":
+            n_w = "-"
+            err = "Nominal penyesuaian tidak boleh 0." if n_j == 0 else None
+        else:
+            err = ("Nominal harus lebih dari Rp 0." if n_j <= 0 else
+                   "Pilih wallet untuk Beli/Jual." if n_w == "-" else None)
+        if err:
+            st.error(err)
+        else:
+            ss[f"edit_{k}"] = None
+            do_update("aset", "id_aset", id_,
+                      {"pengguna": owner, "tanggal": n_tgl, "jenis_aset": n_ja, "aksi": n_ak, "wallet": n_w,
+                       "jumlah": int(n_j), "keterangan": n_ket.strip()}, "Aset berhasil diperbarui!")
+
+
+def edit_utang(r, id_):
+    k = "utang"
+    with st.form(f"fe_{k}_{id_}"):
+        st.markdown(f"<p class='edit-title'>📝 Edit Utang #{id_}</p>", unsafe_allow_html=True)
+        owner = edit_owner(r, k, id_)
+        n_tgl = st.date_input("Tanggal", r['tanggal'], format="DD-MM-YYYY", key=f"et_{k}_{id_}")
+        n_p = st.text_input("Nama Pihak", value=r['pihak'], key=f"ep_{k}_{id_}")
+        ao = with_val(AKSI_UTANG, r['aksi'])
+        n_ak = st.selectbox("Aksi", ao, index=ao.index(r['aksi']), key=f"ea_{k}_{id_}")
+        wo = with_val(WALLET_OPT, r['wallet'])
+        n_w = st.selectbox("Wallet (isi '-' untuk Utang Lama)", wo, index=wo.index(r['wallet']), key=f"ew_{k}_{id_}")
+        n_j = st.number_input("Nominal (Rp)", min_value=0, value=int(r['jumlah']), step=1000, key=f"en_{k}_{id_}")
+        n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
+        c1, c2 = st.columns(2)
+        ok = c1.form_submit_button("Simpan", use_container_width=True)
+        no = c2.form_submit_button("Batal", use_container_width=True)
+    if no:
+        ss[f"edit_{k}"] = None
+        st.rerun()
+    if ok:
+        if n_ak == "Utang Lama":
+            n_w = "-"
+        err = ("Nama pihak wajib diisi." if not n_p.strip() else
+               "Nominal harus lebih dari Rp 0." if n_j <= 0 else
+               "Pilih wallet untuk Pinjam/Bayar." if (n_ak != "Utang Lama" and n_w == "-") else None)
+        if err:
+            st.error(err)
+        else:
+            ss[f"edit_{k}"] = None
+            do_update("utang", "id_utang", id_,
+                      {"pengguna": owner, "tanggal": n_tgl, "pihak": n_p.strip(), "aksi": n_ak, "wallet": n_w,
+                       "jumlah": int(n_j), "keterangan": n_ket.strip()}, "Utang berhasil diperbarui!")
+
+
+def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
+    """Daftar baris + tombol edit/hapus. Hanya PAGE baris pertama yang digambar (cepat)."""
+    lim, ek, dk = f"lim_{kind}", f"edit_{kind}", f"del_{kind}"
+    ss.setdefault(lim, PAGE)
+    ss.setdefault(ek, None)
+    ss.setdefault(dk, None)
+    if df.empty:
+        st.warning(f"Tidak ada {label} yang cocok.")
+        return
+    for r in df.head(ss[lim]).to_dict('records'):
+        id_ = int(r[idcol])
+        with st.container(key=f"row_{kind}_{id_}"):
+            c1, c2, c3 = st.columns([6, 1, 1])
+            c1.markdown(info_fn(r), unsafe_allow_html=True)
+            if c2.button("📝", key=f"be_{kind}_{id_}", use_container_width=True):
+                ss[ek] = None if ss[ek] == id_ else id_
+                ss[dk] = None
+                st.rerun()
+            if c3.button("🗑️", key=f"bd_{kind}_{id_}", use_container_width=True):
+                ss[dk] = None if ss[dk] == id_ else id_
+                ss[ek] = None
+                st.rerun()
+        if ss[ek] == id_:
+            edit_fn(r, id_)
+        if ss[dk] == id_:
+            st.markdown(f"<div class='warnbox'>Hapus {label} <b>#{id_} ({rp(r['jumlah'])})</b>?</div>", unsafe_allow_html=True)
+            d1, d2 = st.columns(2)
+            if d1.button("🔴 Ya, Hapus", key=f"by_{kind}_{id_}", use_container_width=True):
+                ss[dk] = None
+                do_delete(table, idcol, id_, f"{label.capitalize()} telah dihapus!")
+            if d2.button("Batal", key=f"bn_{kind}_{id_}", use_container_width=True):
+                ss[dk] = None
+                st.rerun()
+    if len(df) > ss[lim]:
+        if st.button(f"⬇️ Tampilkan {PAGE} lagi ({ss[lim]} dari {len(df)})", key=f"more_{kind}", use_container_width=True):
+            ss[lim] += PAGE
+            st.rerun()
+
+
+def filter_block(kind, df, search_cols, placeholder):
+    """Pencarian + rentang tanggal. Mengembalikan df terfilter dan placeholder total."""
+    cari = st.text_input(placeholder, key=f"cari_{kind}")
+    box = st.empty()
+    d0 = df['tanggal'].min() if not df.empty else _today
+    d1 = df['tanggal'].max() if not df.empty else _today
+    with st.container(key=f"dates_{kind}"):
+        c1, c2 = st.columns(2)
+        a = c1.date_input("Dari", d0, key=f"rw_{kind}_dari", format="DD-MM-YYYY")
+        b = c2.date_input("Sampai", d1, key=f"rw_{kind}_sampai", format="DD-MM-YYYY")
+    x = in_range(df, a, b)
+    if cari and not x.empty:
+        m = pd.Series(False, index=x.index)
+        for c in search_cols:
+            m |= x[c].str.contains(cari, case=False, na=False, regex=False)
+        x = x[m]
+    st.markdown("<hr style='border-top:1px solid rgba(139,0,0,.15); margin:10px 0;'>", unsafe_allow_html=True)
+    return x, box
+
+
+def view_riwayat():
+    title("📋 Riwayat Buku Kas")
+    sub = st.radio("Jenis riwayat", ["💸 Transaksi", "🔄 Transfer", "🪙 Aset", "📑 Utang"], horizontal=True,
+                   key="riwayat_sub", label_visibility="collapsed")
+    if sub == "💸 Transaksi":
+        x, box = filter_block("tx", df_t, ['kategori', 'keterangan', 'wallet'], "🔍 Cari Kategori / Keterangan / Wallet:")
+        tm, tk = total(x, jenis='Pemasukan'), total(x, jenis='Pengeluaran')
+        nc = "#2e7d32" if tm - tk >= 0 else "#c62828"
+        box.markdown(
+            "<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 8px 2px;'>"
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Masuk</span> <b style='color:#2e7d32;'>{rp(tm)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Keluar</span> <b style='color:#c62828;'>{rp(tk)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Net</span> <b style='color:{nc};'>{rp(tm - tk)}</b></span></div>",
+            unsafe_allow_html=True)
+        render_list("tx", x, 'id_transaksi', 'transaksi', info_tx, edit_tx, "transaksi")
+    elif sub == "🔄 Transfer":
+        x, box = filter_block("tf", df_tf, ['dari_wallet', 'ke_wallet', 'keterangan'], "🔍 Cari Wallet / Keterangan:")
+        box.markdown(f"<div style='text-align:right; font-size:11px; padding:4px 2px 8px 2px;'><span style='color:#888;'>Total</span> "
+                     f"<b style='color:#B8860B;'>{rp(total(x))}</b></div>", unsafe_allow_html=True)
+        render_list("tf", x, 'id_transfer', 'transfer', info_tf, edit_tf, "transfer")
+    elif sub == "🪙 Aset":
+        x, box = filter_block("aset", df_a, ['jenis_aset', 'aksi', 'keterangan', 'wallet'], "🔍 Cari Aset / Keterangan:")
+        box.markdown(
+            "<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 8px 2px;'>"
+            f"<span>Beli <b>{rp(total(x, aksi='Beli'))}</b></span><span>Jual <b>{rp(total(x, aksi='Jual'))}</b></span>"
+            f"<span>Penyesuaian <b>{rp(total(x, aksi='Penyesuaian Nilai'))}</b></span></div>", unsafe_allow_html=True)
+        render_list("aset", x, 'id_aset', 'aset', info_aset, edit_aset, "catatan aset")
+    else:
+        x, box = filter_block("utang", df_u, ['pihak', 'aksi', 'keterangan', 'wallet'], "🔍 Cari Pihak / Keterangan:")
+        box.markdown(
+            "<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 8px 2px;'>"
+            f"<span>Pinjam <b>{rp(total(x, aksi='Pinjam'))}</b></span><span>Bayar <b>{rp(total(x, aksi='Bayar'))}</b></span>"
+            f"<span>Lama <b>{rp(total(x, aksi='Utang Lama'))}</b></span></div>", unsafe_allow_html=True)
+        render_list("utang", x, 'id_utang', 'utang', info_utang, edit_utang, "catatan utang")
+
+
+# ==============================================================================
+#  MENU: REKAP
+# ==============================================================================
+def view_rekap():
+    import plotly.express as px
+    title("📊 Rekap Pemasukan, Pengeluaran, Harta & Utang")
+    if df_t.empty and df_a.empty and df_u.empty:
+        st.info("Belum ada data.")
+        return
+    with st.container(key="dates_rekap"):
+        c1, c2 = st.columns(2)
+        s = c1.date_input("Dari", _m1, key="rk_awal", format="DD-MM-YYYY")
+        e = c2.date_input("Sampai", _today, key="rk_akhir", format="DD-MM-YYYY")
+    if s > e:
+        st.error("Tanggal mulai tidak boleh setelah tanggal akhir.")
+        return
+    dfp = in_range(df_t, s, e)
+    tm, tk = total(dfp, jenis='Pemasukan'), total(dfp, jenis='Pengeluaran')
+    st.markdown(f"<div style='padding:5px 0; font-size:12px; border-bottom:1px solid #8883; margin-bottom:10px;'>"
+                f"🟢 <b>Masuk:</b> <span style='color:#2e7d32;'>{rp(tm)}</span> | "
+                f"🔴 <b>Keluar:</b> <span style='color:#c62828;'>{rp(tk)}</span> | "
+                f"<b>Net:</b> {rp(tm - tk)}</div>", unsafe_allow_html=True)
+
+    t1, t2, t3, t4 = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse", "🏦 Harta & Utang"])
+    with t1:
+        if dfp.empty:
+            st.caption("Tidak ada transaksi pada periode ini.")
+        else:
+            g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
+            for w_, r in g.iterrows():
+                st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>{E(w_)}</b>: <span style='color:#2e7d32;'>"
+                            f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:#c62828;'>"
+                            f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
+    with t2:
+        if dfp.empty:
+            st.caption("Tidak ada transaksi pada periode ini.")
+        else:
+            g = dfp.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
+            for r in g.itertuples(index=False):
+                col = "#2e7d32" if r.jenis == 'Pemasukan' else "#c62828"
+                st.markdown(f"<p style='margin:0; font-size:12px;'>• [{r.jenis[:3]}] {E(r.kategori)}: "
+                            f"<b style='color:{col};'>{rp(r.jumlah)}</b></p>", unsafe_allow_html=True)
+            subtitle("📊 Tren Pengeluaran")
+            dk = dfp[dfp['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
+            if dk.empty:
+                st.caption("Tidak ada pengeluaran.")
+            else:
+                dk = dk.sort_values('jumlah', ascending=False)
+                dk['mini'] = dk['kategori'].apply(lambda t: t[:10] + "..." if len(t) > 12 else t)
+                fig = px.bar(dk, x='mini', y='jumlah', text='jumlah', color='kategori',
+                             color_discrete_sequence=px.colors.qualitative.Dark24)
+                fig.update_layout(xaxis_title=None, yaxis_title=None, margin=dict(t=5, b=25, l=5, r=5), height=240,
+                                  showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                                  font=dict(size=10), xaxis=dict(tickangle=-30, tickfont=dict(size=9), automargin=True))
+                fig.update_traces(texttemplate='%{text:,.0f}', textposition='inside', insidetextanchor='middle',
+                                  textfont=dict(size=9, color='white'))
+                st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+    with t3:
+        dfe = dfp[dfp['jenis'] == 'Pengeluaran'] if not dfp.empty else dfp
+        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Reimburse (Ya):</b> <b style='color:#c62828;'>"
+                    f"{rp(total(dfe, reimburse='Ya'))}</b></p>"
+                    f"<p style='margin:0; font-size:12px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
+                    unsafe_allow_html=True)
+    with t4:
+        p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
+        st.caption(f"Posisi per {e.strftime('%d-%m-%Y')}")
+        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi Lainnya"],
+                             "Nilai": [p['cash'], p['emas'], p['bank'], p['invest']]})
+        comp = comp[comp['Nilai'] > 0]
+        if not comp.empty:
+            fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
+                         color_discrete_sequence=['#8B0000', '#B8860B', '#444444', '#C46A6A'])
+            fig.update_traces(textinfo='percent+label', textfont=dict(size=10))
+            fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
+                              paper_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
+                    f"<p style='margin:0; font-size:12px;'>• <b>Total Utang:</b> <span style='color:#c62828;'>{rp(p['utang'])}</span></p>"
+                    f"<p style='margin:0; font-size:12px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
+        exp = balance_check(df_t, df_a, df_u, as_of=e)
+        if exp == p['net']:
+            st.success("✅ Seimbang: Harta bersih = Pemasukan − Pengeluaran + Penyesuaian Aset − Utang Lama.")
+        else:
+            st.warning(f"⚠️ Tidak seimbang. Selisih {rp(p['net'] - exp)}. Periksa wallet yang tidak dikenal.")
+
+
+# ==============================================================================
+#  MENU: WALLET
+# ==============================================================================
+def chip(lbl, v):
+    if v < 0:
+        bd, bg, tc = "#c62828", "rgba(198,40,40,.1)", "#c62828"
+    else:
+        bd, bg, tc = "#B8860B", "rgba(184,134,11,.08)", "inherit"
+    return (f"<div class='chip' style='border:1px solid {bd}; background:{bg};'>"
+            f"<span style='font-weight:bold; color:{bd};'>{E(lbl)}:</span> "
+            f"<span style='color:{tc}; font-weight:700;'>{rp(v)}</span></div>")
+
+
+def view_wallet():
+    title("💳 Harta, Wallet & Utang")
+    w = pos['wallet']
+    subtitle(f"Cash & Dompet Digital — {rp(pos['cash'])}")
+    st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k not in BANK_WALLETS) + "</div>",
+                unsafe_allow_html=True)
+    subtitle(f"Tabungan Bank — {rp(pos['bank'])}")
+    st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS) + "</div>",
+                unsafe_allow_html=True)
+    subtitle("Emas & Investasi")
+    st.markdown("<div class='chips'>" + chip("Emas", pos['emas']) + chip("Investasi Lainnya", pos['invest']) + "</div>",
+                unsafe_allow_html=True)
+    subtitle(f"Utang — {rp(pos['utang'])}")
+    aktif = {k: v for k, v in pos['utang_pihak'].items() if v != 0}
+    if aktif:
+        st.markdown("<div class='chips'>" + "".join(chip(k, -v) for k, v in aktif.items()) + "</div>", unsafe_allow_html=True)
+    else:
+        st.caption("Tidak ada utang berjalan. 🎉")
+    st.markdown(f"<div style='margin-top:10px; font-size:12px;'><b>Total Harta:</b> {rp(pos['harta'])} &nbsp;|&nbsp; "
+                f"<b>Harta Bersih:</b> {rp(pos['net'])}</div>", unsafe_allow_html=True)
+
+
+# ==============================================================================
+#  ROUTER
+# ==============================================================================
+_menu = ss.menu_aktif
+if _menu == 'tambah':
+    view_tambah()
+elif _menu == 'unduh':
+    view_unduh()
+elif _menu == 'riwayat':
+    view_riwayat()
+elif _menu == 'rekap':
+    view_rekap()
+elif _menu == 'wallet':
+    view_wallet()
 else:
-    pass
+    st.caption("Pilih menu di atas untuk mulai mencatat. 👆")
