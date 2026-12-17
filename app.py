@@ -157,8 +157,7 @@ if not st.session_state.logged_in:
                     background: linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));
                     border-left: 3px solid #8B0000; border-radius: 10px;'>
             <p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; color:var(--text-color); opacity:0.9;'>
-                "Hai, Bro! Selamat datang kembali, semangat terus berkunjung ke pintu gerbang
-                Rumah Keuangan ini. Percayalah Kebiasaan Baik Ini Akan Berdampak Indah Suatu Saat."
+                "Cari uang yang banyak, simpan yang banyak, pakai seperlunya."
             </p>
         </div>
         """,
@@ -178,7 +177,7 @@ if not st.session_state.logged_in:
 
 # --- VALID LISTS ---
 LIST_WALLET = ['Cash', 'Dana', 'Gopay', 'Jago', 'Mandiri', 'OVO', 'ShopeePay']
-KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jajan', 'Listrik, Air & Internet', 'Belanja Bulanan', 'Hiburan, Kesehatan & Pendidikan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
+KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jajan', 'Listrik, Air & Internet', 'Belanja Bulanan', 'Hiburan, Kesehatan & Pendidikan', 'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
 KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
 
 # --- JUDUL ---
