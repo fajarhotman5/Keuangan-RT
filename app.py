@@ -151,6 +151,19 @@ if not st.session_state.logged_in:
         "</div>",
         unsafe_allow_html=True
     )
+    st.markdown(
+        """
+        <div style='max-width:480px; margin:0 auto 22px auto; padding:16px 20px;
+                    background: linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));
+                    border-left: 3px solid #8B0000; border-radius: 10px;'>
+            <p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; color:var(--text-color); opacity:0.9;'>
+                "Hai, Bro! Selamat datang kembali, semangat terus berkunjung ke pintu gerbang
+                Rumah Keuangan ini. Percayalah Kebiasaan Baik Ini Akan Berdampak Indah Suatu Saat."
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
     with st.form("form_login"):
         username = st.text_input("Username")
         password = st.text_input("Password", type="password")
