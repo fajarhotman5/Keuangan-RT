@@ -47,7 +47,7 @@ KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jaja
                    'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
 KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
 ALL_KAT = list(dict.fromkeys(KAT_PENGELUARAN + KAT_PEMASUKAN))
-JENIS_ASET = ['Emas', 'Investasi Lainnya']
+JENIS_ASET = ['Emas', 'Deposito', 'Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya']
 AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
 AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
@@ -80,24 +80,29 @@ html, body { max-width: 100%; overflow-x: hidden; }
 h1,h2,h3,h4,h5,h6 { pointer-events: none !important; }
 [data-testid="stAppDeployButton"], [data-testid="stToolbar"], [data-testid="stDecoration"],
 [data-testid="stStatusWidget"], footer, header { display: none !important; }
-[data-testid="stMainBlockContainer"] { padding: .7rem .7rem 2rem !important; }
+[data-testid="stMainBlockContainer"] { padding: .6rem .7rem 1.8rem !important; }
 @media (min-width: 768px) {
   [data-testid="stMainBlockContainer"] { padding: 1.3rem 1.3rem 3rem !important; }
 }
 
+/* kolom Streamlit: tetap sebaris di HP, tiap kolom boleh menyusut */
+[data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 6px !important; }
+[data-testid="stHorizontalBlock"] > div { min-width: 0 !important; }
+div.stButton { display: flex; justify-content: flex-end; }
+
 /* ===== kepala brand (ringkas) ===== */
 .brand-head { text-align: center; margin: 2px 0 12px; }
 .brand-kicker { font-size: 9px; letter-spacing: .22em; color: #7f1d1d; font-weight: 700; }
-.brand-title { font-size: 19px; font-weight: 800; color: #0f172a; margin-top: 3px; }
-.brand-sub { font-size: 10.5px; color: #64748b; margin-top: 2px; }
+.brand-title { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 3px; }
+.brand-sub { font-size: 10px; color: #64748b; margin-top: 2px; }
 @media (min-width: 768px) { .brand-title { font-size: 23px; } }
 
 /* ===== tombol umum ===== */
 div.stButton > button, div.stDownloadButton > button,
 div[data-testid="stFormSubmitButton"] > button {
-  background: #fff; color: #334155; border: 1px solid #e2e8f0; border-radius: 10px;
+  background: #fff; color: #334155; border: 1px solid #e5eaf1; border-radius: 10px;
   font-weight: 600; font-size: 12px; padding: 7px 12px; min-height: 36px;
-  box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: all .15s ease;
+  box-shadow: none; transition: all .15s ease;
 }
 div.stButton > button:hover, div.stDownloadButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
@@ -113,32 +118,32 @@ div[data-testid="stFormSubmitButton"] > button:hover {
   background: #991b1b !important; color: #fff !important;
 }
 
-/* ===== navigasi ===== */
-[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] { gap: 6px; flex-wrap: wrap; }
-[class*="st-key-navbar"] div.stButton > button {
-  font-size: 11px !important; padding: 7px 6px !important; min-height: 36px !important;
-  white-space: normal; line-height: 1.25;
+/* ===== navigasi: tombol ringkas, ikut menyusut di HP ===== */
+[data-testid="stHorizontalBlock"] div.stButton > button {
+  width: 100%; font-size: 11px !important; padding: 7px 4px !important;
+  min-height: 36px !important; white-space: normal; line-height: 1.25;
 }
 
-/* ===== baris pengguna + tombol keluar kecil di kanan ===== */
-[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] { gap: 8px; align-items: center; }
-[class*="st-key-userbar"] > div[data-testid="stHorizontalBlock"] > div:last-child {
-  display: flex; justify-content: flex-end;
-}
-[class*="st-key-userbar"] div.stButton > button {
+/* ===== baris pengguna: chip kiri, tombol keluar kecil mepet kanan ===== */
+div[data-testid="stHorizontalBlock"] > div:last-child div.stButton { justify-content: flex-end; }
+div[data-testid="stHorizontalBlock"] > div:last-child div.stButton > button {
   min-height: 34px !important; padding: 5px 12px !important; font-size: 12px !important;
+}
+[data-testid="stForm"] div[data-testid="stHorizontalBlock"] div.stButton > button {
+  min-height: 36px !important; padding: 7px 12px !important;
 }
 .user-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
   background: #fff; border: 1px solid #e5e9f0; border-radius: 999px;
   padding: 5px 13px; font-size: 12px; font-weight: 600; color: #334155;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 /* ===== kartu ringkasan (font dikecilkan, minimalis) ===== */
-.kartu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.kartu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 10px; }
 .kartu {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; padding: 11px 12px;
-  box-shadow: 0 1px 3px rgba(15,23,42,.05); text-align: center;
+  background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 10px 12px;
+  box-shadow: none; text-align: center;
 }
 .kartu p { margin: 0; }
 .kartu-lebar { grid-column: 1 / -1; }
@@ -160,8 +165,8 @@ div[data-testid="stFormSubmitButton"] > button:hover {
 /* ===== baris riwayat: tombol edit/hapus kecil, rata kanan ===== */
 [class*="st-key-row_"] { margin-bottom: 10px; }
 .rowinfo {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 12px;
-  padding: 9px 11px; margin-bottom: 4px; font-size: 12px;
+  background: #fff; border: 1px solid #e8edf3; border-radius: 12px;
+  padding: 8px 10px; margin-bottom: 4px; font-size: 12px;
 }
 .rowtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .rowtitle { font-weight: 700; color: #0f172a; font-size: 12.5px; }
@@ -175,30 +180,29 @@ div[data-testid="stFormSubmitButton"] > button:hover {
   flex: 0 0 36px !important; width: 36px !important; min-width: 36px !important;
 }
 [class*="st-key-row_"] div.stButton > button {
-  background: #f8fafc !important; border: 1px solid #e2e8f0 !important; color: #475569 !important;
+  background: #f6f8fa !important; border: 1px solid #e5eaf1 !important; color: #475569 !important;
   min-width: 36px !important; min-height: 36px !important; width: 36px !important;
   padding: 0 !important; border-radius: 10px !important; font-size: 14px !important;
-  box-shadow: 0 1px 2px rgba(15,23,42,.06) !important;
+  box-shadow: none !important;
 }
+.rowtop { flex-wrap: wrap; }
 @media (max-width: 768px) {
-  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
-  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:first-child { flex: 1 1 100%; }
-  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(2) { margin-left: auto; }
+  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:first-child { flex: 1 1 auto; min-width: 0 !important; }
   .rowamt { font-size: 12px; }
 }
 
 /* ===== judul section ===== */
 .sec-title {
-  color: #7f1d1d; font-weight: 700; font-size: 14px; margin: 0 0 9px 0;
+  color: #7f1d1d; font-weight: 700; font-size: 13.5px; margin: 0 0 8px 0;
   padding-left: 9px; border-left: 3px solid #7f1d1d;
 }
-.sub-title { color: #0f172a; font-weight: 700; font-size: 12px; margin: 10px 0 5px 0; }
+.sub-title { color: #0f172a; font-weight: 700; font-size: 11.5px; margin: 9px 0 5px 0; }
 .edit-title { color: #7f1d1d; font-weight: 700; font-size: 11.5px; margin: 0 0 8px 0; }
 
 /* ===== formulir & input ===== */
 [data-testid="stForm"] {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 14px;
-  padding: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.05);
+  background: #fff; border: 1px solid #e8edf3; border-radius: 14px;
+  padding: 12px; box-shadow: none;
 }
 label[data-testid="stWidgetLabel"] p { font-size: 11.5px !important; font-weight: 600 !important; color: #334155 !important; }
 [data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input,
@@ -218,9 +222,9 @@ label[data-testid="stWidgetLabel"] p { font-size: 11.5px !important; font-weight
 /* ===== chip wallet & peringatan ===== */
 .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; }
 .chip {
-  background: #fff; border: 1px solid #e5e9f0; border-radius: 999px; padding: 5px 12px;
+  background: #fff; border: 1px solid #e8edf3; border-radius: 999px; padding: 5px 12px;
   font-size: 11.5px; display: inline-flex; gap: 6px; align-items: center;
-  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  box-shadow: none;
 }
 .chip-l { color: #64748b; font-weight: 600; }
 .chip-v { font-weight: 700; }
@@ -582,13 +586,15 @@ def compute_positions(df_t, df_tf, df_a, df_u, as_of=None):
         amt[k] = amt.get(k, 0) + (-int(r.jumlah) if r.aksi == 'Bayar' else int(r.jumlah))
     utang_pihak = {names[k]: v for k, v in amt.items()}
 
-    bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS)
+    bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS) + aset.get('Deposito', 0)
     cash = sum(v for w, v in wallet.items() if w not in BANK_WALLETS)
-    emas, invest = aset.get('Emas', 0), aset.get('Investasi Lainnya', 0)
+    emas = aset.get('Emas', 0)
+    invest = sum(aset.get(k, 0) for k in ('Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya'))
     harta = cash + bank + emas + invest
     utang = sum(utang_pihak.values())
     return {"wallet": wallet, "cash": cash, "bank": bank, "emas": emas, "invest": invest,
-            "harta": harta, "utang": utang, "utang_pihak": utang_pihak, "net": harta - utang}
+            "aset_rinci": aset, "harta": harta, "utang": utang,
+            "utang_pihak": utang_pihak, "net": harta - utang}
 
 
 def balance_check(df_t, df_a, df_u, as_of=None):
@@ -730,7 +736,7 @@ st.markdown(
     f"<p class='k-nilai k-besar'>{rp(pos['harta'])}</p>"
     "<div class='mini-grid'>"
     f"{mini('Cash', pos['cash'])}{mini('Emas', pos['emas'])}"
-    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi Lainnya', pos['invest'])}</div>"
+    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi', pos['invest'])}</div>"
     f"<p class='k-foot'>Harta bersih setelah utang: <b>{rp(pos['net'])}</b></p></div>"
     f"<div class='kartu'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
     f"<p class='k-foot'>{_n_pihak} pihak pemberi utang</p></div>"
@@ -900,8 +906,8 @@ def build_excel(s, e):
     }
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     ringkas = pd.DataFrame([
-        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank", p['bank']],
-        ["Investasi Lainnya", p['invest']], ["TOTAL HARTA", p['harta']],
+        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank & Deposito", p['bank']],
+        ["Investasi (Reksadana/Saham/Crypto)", p['invest']], ["TOTAL HARTA", p['harta']],
         ["TOTAL UTANG", p['utang']], ["HARTA BERSIH", p['net']]], columns=["Keterangan", "Nilai (Rp)"])
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine='openpyxl') as w:
@@ -995,7 +1001,8 @@ def build_pdf(s, e, show_user, label):
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     section(f"POSISI HARTA & UTANG (per {e.strftime('%d-%m-%Y')})")
     rows = [("Cash (tunai & dompet digital)", p['cash'], False), ("Emas", p['emas'], False),
-            ("Tabungan Bank", p['bank'], False), ("Investasi Lainnya", p['invest'], False),
+            ("Tabungan Bank & Deposito", p['bank'], False),
+            ("Investasi (Reksadana/Saham/Crypto)", p['invest'], False),
             ("TOTAL HARTA", p['harta'], True), ("TOTAL UTANG", p['utang'], True), ("HARTA BERSIH", p['net'], True)]
     data = [[P("Keterangan", hdr), P("Nilai", hdr)]]
     for lbl, v, b in rows:
@@ -1404,7 +1411,7 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
     for r in df.head(ss[lim]).to_dict('records'):
         id_ = int(r[idcol])
         with st.container(key=f"row_{kind}_{id_}"):
-            c1, c2, c3 = st.columns([6, 1, 1])
+            c1, c2, c3 = st.columns([5, 1, 1])
             c1.markdown(info_fn(r), unsafe_allow_html=True)
             if c2.button("📝", key=f"be_{kind}_{id_}", use_container_width=True, help="Edit"):
                 ss[ek] = None if ss[ek] == id_ else id_
@@ -1553,7 +1560,7 @@ def view_rekap():
     with t4:
         p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
         st.caption(f"Posisi per {e.strftime('%d-%m-%Y')}")
-        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi Lainnya"],
+        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi"],
                              "Nilai": [p['cash'], p['emas'], p['bank'], p['invest']]})
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
@@ -1585,15 +1592,21 @@ def chip(lbl, v):
 def view_wallet():
     title("💳 Harta, Wallet & Utang")
     w = pos['wallet']
+    rinci = pos.get('aset_rinci', {})
     subtitle(f"Cash & Dompet Digital — {rp(pos['cash'])}")
     st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k not in BANK_WALLETS) + "</div>",
                 unsafe_allow_html=True)
-    subtitle(f"Tabungan Bank — {rp(pos['bank'])}")
-    st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS) + "</div>",
-                unsafe_allow_html=True)
+    subtitle(f"Tabungan Bank & Deposito — {rp(pos['bank'])}")
+    bank_chips = "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS)
+    if rinci.get('Deposito', 0):
+        bank_chips += chip("Deposito", rinci["Deposito"])
+    st.markdown("<div class='chips'>" + bank_chips + "</div>", unsafe_allow_html=True)
     subtitle("Emas & Investasi")
-    st.markdown("<div class='chips'>" + chip("Emas", pos['emas']) + chip("Investasi Lainnya", pos['invest']) + "</div>",
-                unsafe_allow_html=True)
+    inv_parts = chip("Emas", pos['emas'])
+    for k in ("Reksadana", "Saham", "Koin Crypto", "Investasi Lainnya"):
+        if rinci.get(k, 0):
+            inv_parts += chip(k, rinci[k])
+    st.markdown("<div class='chips'>" + inv_parts + "</div>", unsafe_allow_html=True)
     subtitle(f"Utang — {rp(pos['utang'])}")
     aktif = {k: v for k, v in pos['utang_pihak'].items() if v != 0}
     if aktif:
