@@ -19,10 +19,6 @@ st.set_page_config(page_title="Keuangan Keluarga", page_icon="💰", layout="cen
 ss = st.session_state
 E = html.escape
 
-
-def chart_ink():
-    return "#e8edf4" if ss.get("ui_dark") else "#1f2937"
-
 # ==============================================================================
 #  KONSTANTA (ubah di sini bila perlu)
 # ==============================================================================
@@ -51,51 +47,11 @@ KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jaja
                    'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
 KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
 ALL_KAT = list(dict.fromkeys(KAT_PENGELUARAN + KAT_PEMASUKAN))
-JENIS_ASET = ['Emas', 'Deposito', 'Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya']
+JENIS_ASET = ['Emas', 'Investasi Lainnya']
 AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
 AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
 BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-BRAND_PALETTE = ['#7f1d1d', '#b45309', '#1d4ed8', '#111827', '#92610a', '#1e3a8a']
-DARK_PALETTE = ['#f28b8b', '#fbbf24', '#93c5fd', '#c8d3e0', '#f0c35c', '#bfdbfe']
-DARK_CSS = """
-:root{
-  --bg:#101a29; --card:#18263a; --card2:#21344e; --line:#2d405c; --line-soft:#263850;
-  --ink:#ffffff; --muted:#c8d3e0; --faint:#8ea0b8;
-  --red:#f28b8b; --red-2:#f87171; --red-soft:#33202a;
-  --gold:#f0c35c; --gold-2:#fbbf24; --gold-soft:#2e2a18;
-  --blue:#93c5fd; --blue-2:#bfdbfe; --blue-soft:#1a2a47;
-  --black:#0b0f14;
-  --hero:#1a2a47; --hero-ink:#ffffff; --hero-muted:#c8d3e0; --hero-tile:#243654;
-}
-[data-testid="stAppViewContainer"]{background:var(--bg) !important;}
-[data-testid="stMarkdownContainer"]{color:var(--ink) !important;}
-[data-testid="stMarkdownContainer"] p{color:inherit;}
-[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stDateInput"] input,
-[data-testid="stSelectbox"] > div > div,[data-testid="stTextArea"] textarea{
-  background:var(--card2) !important; color:var(--ink) !important; border-color:var(--line) !important;}
-[data-testid="stSelectbox"] [role="listbox"],[data-testid="stSelectbox"] ul{background:var(--card2) !important; color:var(--ink) !important;}
-[data-testid="stTextInput"] input::placeholder,[data-testid="stNumberInput"] input::placeholder{color:var(--faint) !important;}
-[data-testid="stSelectbox"] *{color:var(--ink) !important;}
-[data-testid="stAlert"]{background:var(--card2) !important; color:var(--ink) !important; border:1px solid var(--line) !important;}
-.stSuccess,.stError,.stWarning,.stInfo{background:var(--card2) !important; color:var(--ink) !important; border:1px solid var(--line) !important;}
-[data-testid="stSpinner"]{color:var(--ink) !important;}
-.stTabs [data-baseweb="tab-list"]{background:var(--card); border-radius:12px; padding:3px;}
-.stTabs [data-baseweb="tab"]{color:var(--muted) !important;}
-.warnbox{background:var(--red-soft) !important; border-color:var(--line) !important; color:#fca5a5 !important;}
-[data-testid="stHorizontalBlock"] div.stButton>button{background:var(--card) !important; color:var(--ink) !important;}
-[data-testid="stForm"] div[data-testid="stFormSubmitButton"]>button,
-[data-testid="stForm"] div.stButton>button{background:var(--red-2) !important; color:#1f0709 !important; border-color:var(--red-2) !important;}
-[role="radiogroup"]>label:has(input:checked){background:var(--red-2) !important; color:#1f0709 !important;}
-[data-testid="stDownloadButton"]>button{background:var(--card) !important; color:var(--ink) !important; border-color:var(--line) !important;}
-.stTabs [data-baseweb="tab"][aria-selected="true"]{color:var(--red-2) !important; font-weight:700;}
-[data-testid="stToast"]{background:var(--card) !important; color:var(--ink) !important; border:1px solid var(--line) !important;}
-[data-testid="stNumberInput"] button{color:var(--muted) !important;}
-[data-testid="stDateInputCalendar"],[data-testid="stCalendar"]{background:var(--card2) !important; color:var(--ink) !important;}
-[data-testid="stSelectbox"] li:hover{background:var(--blue-soft) !important;}
-hr{border-color:var(--line) !important;}
-"""
-
 PAGE = 30                                   # jumlah baris riwayat per halaman (supaya cepat)
 WIB = timezone(timedelta(hours=7))
 
@@ -113,196 +69,88 @@ def today_wib():
 # ==============================================================================
 st.markdown("""
 <style>
-:root{
-  --bg:#ffffff; --card:#ffffff; --card2:#f6f8fa; --line:#e5e7eb; --line-soft:#eef1f4;
-  --ink:#0b0f14; --muted:#3f4854; --faint:#6b7280;
-  --red:#7f1d1d; --red-2:#991b1b; --red-soft:#f6ecec;
-  --gold:#92610a; --gold-2:#a16207; --gold-soft:#f7f1e2;
-  --blue:#1d4ed8; --blue-2:#1e3a8a; --blue-soft:#eaf1fd;
-  --black:#0b0f14;
-  --hero:#ffffff; --hero-ink:#0b0f14; --hero-muted:#3f4854; --hero-tile:#f6f8fa;
-}
-html, body, [data-testid="stAppViewContainer"], [data-testid="stMainBlockContainer"] {
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-}
-html, body { max-width: 100%; overflow-x: hidden; }
-[data-testid="stAppViewContainer"] { background: var(--bg); }
-[data-testid="stMarkdownContainer"] { color: var(--ink); }
-[data-testid="stMarkdownContainer"] p { color: inherit; }
-.stApp a.element-header-anchor, a.element-header-anchor,
-[data-testid="stMarkdownContainer"] a.element-header-anchor { display: none !important; }
-h1,h2,h3,h4,h5,h6 { pointer-events: none !important; }
+.stApp a.element-header-anchor, a.element-header-anchor, .stMarkdown a,
+[data-testid="stMarkdownContainer"] a.element-header-anchor { display:none !important; }
+h1,h2,h3,h4,h5,h6 { pointer-events:none !important; }
 [data-testid="stAppDeployButton"], [data-testid="stToolbar"], [data-testid="stDecoration"],
-[data-testid="stStatusWidget"], footer, header { display: none !important; }
-[data-testid="stMainBlockContainer"] { padding: .65rem .7rem 1.8rem !important; }
-@media (min-width: 768px) {
-  [data-testid="stMainBlockContainer"] { padding: 1.2rem 1.2rem 3rem !important; }
-}
+[data-testid="stStatusWidget"], footer, header { display:none !important; }
 
-/* kolom tetap sebaris, boleh menyusut di HP */
-[data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 6px !important; }
-[data-testid="stHorizontalBlock"] > div { min-width: 0 !important; }
-div.stButton { display: flex; justify-content: flex-end; }
-
-/* kepala brand */
-.brand-head { text-align: center; margin: 2px 0 12px; }
-.brand-kicker { font-size: 9px; letter-spacing: .24em; color: var(--red); font-weight: 700; }
-.brand-title { font-size: 19px; font-weight: 800; color: var(--ink); margin-top: 3px; letter-spacing: -.01em; }
-.brand-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
-@media (min-width: 768px) { .brand-title { font-size: 23px; } }
-
-/* tombol dasar */
-div.stButton > button, div.stDownloadButton > button,
-div[data-testid="stFormSubmitButton"] > button {
-  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 11px;
-  font-weight: 600; font-size: 12px; padding: 7px 12px; min-height: 36px;
-  box-shadow: none; transition: all .15s ease;
+div.stButton > button, div.stDownloadButton > button, div[data-testid="stFormSubmitButton"] > button {
+    background-color:#8B0000 !important; color:#FFFFFF !important; border:1px solid #8B0000 !important;
+    border-radius:6px !important; padding:4px 6px !important; font-weight:bold !important;
+    font-size:11px !important; height:auto !important; min-height:unset !important;
 }
 div.stButton > button:hover, div.stDownloadButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
-  background: var(--red-soft); border-color: var(--red); color: var(--red);
+    background-color:#000000 !important; color:#FFD700 !important; border-color:#FFD700 !important;
 }
-[data-testid="stForm"] div.stButton > button,
-[data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button {
-  background: var(--red) !important; color: #fff !important; border-color: var(--red) !important;
+div[data-testid="stForm"] { border:1px solid #8B0000 !important; border-radius:10px; padding:12px; }
+.stTabs [data-baseweb="tab"] { font-size:12px !important; padding:8px 12px !important; }
+label[data-testid="stWidgetLabel"] p { font-size:12px !important; font-weight:bold; }
+@media (max-width:768px) { div[data-testid="stForm"] { padding:8px; } }
+
+/* ---- baris menu & bar pengguna: tetap satu baris di HP ---- */
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"],
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; gap:4px !important; align-items:center !important;
 }
-[data-testid="stForm"] div.stButton > button:hover,
-[data-testid="stForm"] div[data-testid="stFormSubmitButton"] > button:hover {
-  background: var(--red-2) !important; border-color: var(--red-2) !important; color: #fff !important;
+[class*="st-key-navbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-navbar"] div.stButton > button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:5px 2px !important; }
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-userbar"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2) {
+    flex:0 0 96px !important; width:96px !important; min-width:96px !important;
 }
 
-/* navigasi cepat */
-[data-testid="stHorizontalBlock"] div.stButton > button {
-  width: 100%; font-size: 11px !important; padding: 8px 4px !important;
-  min-height: 38px !important; white-space: normal; line-height: 1.25;
+/* ---- baris riwayat ---- */
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap:nowrap !important; flex-direction:row !important; align-items:center !important; gap:4px !important;
 }
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(1) {
+    flex:1 1 auto !important; width:auto !important; min-width:0 !important;
+}
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2),
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(3) {
+    flex:0 0 38px !important; width:38px !important; min-width:38px !important;
+}
+[class*="st-key-row_"] div.stButton > button { padding:4px 0 !important; width:100% !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; flex-direction:row !important; gap:6px !important; }
+[class*="st-key-dates_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex:1 1 0 !important; width:auto !important; min-width:0 !important;
+}
+.rowinfo { padding:6px 2px; border-bottom:1px solid rgba(139,0,0,.12); font-size:12px; }
+.rowtop { display:flex; justify-content:space-between; gap:8px; }
+.rowtitle { font-weight:700; }
+.rowamt { font-weight:800; white-space:nowrap; }
+.rowmeta { color:#888; font-size:11px; }
+.rowid { color:#B8860B; font-weight:bold; }
+.rmb { color:#c62828; font-size:10px; }
+.edit-title { color:#B8860B; font-weight:bold; font-size:12px; margin:0 0 4px 0; }
+.sec-title { color:#8B0000; font-weight:bold; font-size:14px; margin:0 0 6px 0; }
+.sub-title { color:#8B0000; font-weight:bold; font-size:12px; margin:10px 0 4px 0; }
+.user-chip { font-size:12px; font-weight:600; padding:4px 2px; }
+.warnbox { background:rgba(198,40,40,.1); padding:8px; border-radius:6px; border:1px solid #c62828;
+           margin-bottom:8px; font-size:11px; color:#c62828; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.chip { padding:4px 10px; border-radius:20px; font-size:12px; display:inline-block; }
 
-/* baris pengguna + tombol tema + keluar */
-.user-chip {
-  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
-  padding: 5px 13px; font-size: 12px; font-weight: 600; color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-
-/* ===== bento kartu ===== */
-.kartu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 10px; }
-.kartu {
-  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-  padding: 12px; box-shadow: none; text-align: center;
-}
-.kartu p { margin: 0; }
-.kartu-lebar { grid-column: 1 / -1; }
-.kartu.hero {
-  background: var(--hero) !important; border: 1px solid var(--line) !important;
-  color: var(--hero-ink); text-align: left; padding: 16px;
-}
-.k-judul { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
-.hero .k-judul { color: var(--hero-muted); }
-.k-nilai { margin-top: 5px; font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-.hero .k-nilai { color: var(--hero-ink); font-size: 23px; }
-.k-besar { font-size: inherit; }
-.k-foot { margin-top: 5px; font-size: 10px; color: var(--muted); }
-.hero .k-foot { color: var(--hero-muted); }
-.k-foot b { color: var(--ink); }
-.hero .k-foot b { color: var(--hero-ink); }
-.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
-.mini { background: var(--card2); border: 1px solid var(--line-soft); border-radius: 12px; padding: 8px 10px; text-align: left; }
-.hero .mini { background: var(--hero-tile); border-color: transparent; }
-.mini-l { font-size: 9.5px; color: var(--muted); font-weight: 600; }
-.hero .mini-l { color: var(--hero-muted); }
-.mini-v { font-size: 12px; font-weight: 700; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.hero .mini-v { color: var(--hero-ink); }
-.tint-red { border-top: 3px solid var(--red); }
-.tint-gold { border-top: 3px solid var(--gold-2); }
-@media (min-width: 768px) { .hero .k-nilai { font-size: 26px; } .k-nilai { font-size: 19px; } }
-@media (max-width: 768px) {
-  .kartu { padding: 10px; }
-  .k-nilai { font-size: 16px; } .hero .k-nilai { font-size: 21px; }
-}
-
-/* ===== baris riwayat ===== */
-[class*="st-key-row_"] { margin-bottom: 10px; }
-.rowinfo {
-  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-  padding: 9px 11px; margin-bottom: 4px; font-size: 12px;
-}
-.rowtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.rowtitle { font-weight: 700; color: var(--ink); font-size: 12.5px; }
-.rowamt { font-weight: 800; white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.rowmeta { color: var(--muted); font-size: 10.5px; margin-top: 3px; overflow-wrap: anywhere; }
-.rowid { color: var(--gold-2); font-weight: 700; }
-.rmb { color: var(--red); font-size: 9.5px; font-weight: 600; }
-[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] { gap: 6px; align-items: center; }
-[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(2),
-[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:nth-of-type(3) {
-  flex: 0 0 36px !important; width: 36px !important; min-width: 36px !important;
-}
-[class*="st-key-row_"] div.stButton > button {
-  background: var(--card2) !important; border: 1px solid var(--line) !important; color: var(--muted) !important;
-  min-width: 36px !important; min-height: 36px !important; width: 36px !important;
-  padding: 0 !important; border-radius: 10px !important; font-size: 14px !important; box-shadow: none !important;
-}
-@media (max-width: 768px) {
-  [class*="st-key-row_"] div[data-testid="stHorizontalBlock"] > div:first-child { flex: 1 1 auto; min-width: 0 !important; }
-  .rowamt { font-size: 12px; }
-}
-
-/* judul section */
-.sec-title { color: var(--red); font-weight: 700; font-size: 13.5px; margin: 0 0 8px 0; padding-left: 9px; border-left: 3px solid var(--red); }
-.sub-title { color: var(--ink); font-weight: 700; font-size: 11.5px; margin: 9px 0 5px 0; }
-.edit-title { color: var(--red); font-weight: 700; font-size: 11.5px; margin: 0 0 8px 0; }
-
-/* formulir & input */
-[data-testid="stForm"] { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; box-shadow: none; }
-label[data-testid="stWidgetLabel"] p { font-size: 11.5px !important; font-weight: 600 !important; color: var(--muted) !important; }
-[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input,
-[data-testid="stSelectbox"] > div > div, [data-testid="stTextArea"] textarea {
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--ink);
-}
-[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input, [data-testid="stDateInput"] input {
-  padding: 5px 10px; font-size: 12.5px;
-}
-[data-testid="stTextInput"] input:focus, [data-testid="stNumberInput"] input:focus,
-[data-testid="stDateInput"] input:focus, [data-testid="stSelectbox"] > div > div:focus-within {
-  border-color: var(--red); box-shadow: 0 0 0 3px rgba(127,29,29,.08);
-}
-.stTabs [data-baseweb="tab"] { font-size: 11.5px !important; padding: 7px 10px !important; color: var(--muted); }
-[data-testid="stCaptionContainer"] { font-size: 11px !important; color: var(--muted) !important; }
-
-/* chip & peringatan */
-.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; }
-.chip {
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
-  padding: 5px 12px; font-size: 11.5px; display: inline-flex; gap: 6px; align-items: center; box-shadow: none;
-}
-.chip-l { color: var(--muted); font-weight: 600; }
-.chip-v { font-weight: 700; }
-.warnbox { background: var(--red-soft); border: 1px solid #fecaca; color: var(--red); padding: 9px 12px; border-radius: 10px; margin: 8px 0; font-size: 11.5px; }
-[data-testid="stAlert"] { border-radius: 10px; }
-[data-testid="stAlert"] p, [data-testid="stAlert"] div { font-size: 12px !important; }
-
-/* empty state */
-.empty-state { text-align: center; background: var(--card); border: 1px dashed var(--line); border-radius: 16px; padding: 20px 14px; margin: 10px 0; }
-.empty-emo { font-size: 26px; margin-bottom: 5px; }
-.empty-title { font-weight: 700; color: var(--ink); font-size: 13px; }
-.empty-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
-
-/* radio pill */
-[role="radiogroup"] { gap: 6px; flex-wrap: wrap; }
-[role="radiogroup"] > label { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 11px; font-size: 11.5px; margin: 0; color: var(--ink); }
-[role="radiogroup"] > label:has(input:checked) { background: var(--red); color: #fff; border-color: var(--red); }
-
-/* dropdown, tab, toast */
-[data-testid="stSelectbox"] [role="listbox"], [data-testid="stSelectbox"] ul { background: #ffffff; color: var(--ink); border: 1px solid var(--line); }
-[data-testid="stSelectbox"] li:hover { background: var(--red-soft); }
-.stTabs [data-baseweb="tab"][aria-selected="true"] { color: var(--red) !important; font-weight: 700; }
-[data-testid="stNumberInput"] button { color: var(--muted); }
-[data-testid="stToast"] { background: var(--card) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
-[data-testid="stDateInputCalendar"], [data-testid="stCalendar"] { background: #ffffff; color: var(--ink); }
-
-/* grafik */
-[data-testid="stPlotlyChart"] { max-width: 100%; }
+/* ---- kartu informasi ---- */
+.kartu-wrap { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.kartu { flex:1 1 calc(50% - 8px); min-width:0; padding:9px 8px; border-radius:12px; text-align:center;
+         background:linear-gradient(160deg,#9b0000,#7a0000); border:1.5px solid #8B0000;
+         box-shadow:0 2px 6px rgba(0,0,0,.18); }
+.kartu-lebar { flex:1 1 100%; }
+.k-judul { margin:0; font-size:11px; font-weight:600; color:rgba(255,255,255,.9); letter-spacing:.3px; }
+.k-nilai { margin:3px 0 0 0; font-size:15px; font-weight:800; color:#FFFFFF; }
+.k-besar { font-size:19px; color:#FFD700; }
+.k-foot { margin:3px 0 0 0; font-size:10px; color:rgba(255,255,255,.78); }
+.mini-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:6px; margin-top:8px; }
+.mini { background:rgba(255,255,255,.10); border-radius:8px; padding:5px 4px; }
+.mini-l { font-size:10px; color:rgba(255,255,255,.78); }
+.mini-v { font-size:12px; font-weight:700; color:#FFFFFF; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -635,15 +483,13 @@ def compute_positions(df_t, df_tf, df_a, df_u, as_of=None):
         amt[k] = amt.get(k, 0) + (-int(r.jumlah) if r.aksi == 'Bayar' else int(r.jumlah))
     utang_pihak = {names[k]: v for k, v in amt.items()}
 
-    bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS) + aset.get('Deposito', 0)
+    bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS)
     cash = sum(v for w, v in wallet.items() if w not in BANK_WALLETS)
-    emas = aset.get('Emas', 0)
-    invest = sum(aset.get(k, 0) for k in ('Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya'))
+    emas, invest = aset.get('Emas', 0), aset.get('Investasi Lainnya', 0)
     harta = cash + bank + emas + invest
     utang = sum(utang_pihak.values())
     return {"wallet": wallet, "cash": cash, "bank": bank, "emas": emas, "invest": invest,
-            "aset_rinci": aset, "harta": harta, "utang": utang,
-            "utang_pihak": utang_pihak, "net": harta - utang}
+            "harta": harta, "utang": utang, "utang_pihak": utang_pihak, "net": harta - utang}
 
 
 def balance_check(df_t, df_a, df_u, as_of=None):
@@ -659,26 +505,27 @@ def balance_check(df_t, df_a, df_u, as_of=None):
 ss.setdefault('auth_stage', 0)
 ss.setdefault('login_user', None)
 
-TITLE_HTML = ("<div class='brand-head' style='margin-top:12px;'>"
-              "<div class='brand-kicker'>BUKU KAS KELUARGA</div>"
-              "<div class='brand-title'>Informasi Keuangan Keluarga</div>"
-              "<div class='brand-sub'>Catat setiap pemasukan & pengeluaran keluarga</div></div>")
+TITLE_HTML = ("<div style='text-align:center; margin:30px 0 14px 0;'>"
+              "<p style='font-size:20px; font-weight:bold; color:#8B0000; margin:0;'>Informasi Keuangan Keluarga</p>"
+              "<p style='font-size:11px; color:#888; letter-spacing:1px; margin:2px 0 0 0;'>HARUS CATAT SETIAP SAAT</p>"
+              "</div>")
 
 if ss.auth_stage < 3:
     st.markdown(TITLE_HTML, unsafe_allow_html=True)
 
     if ss.auth_stage == 0:
         st.markdown(
-            "<div style='margin:0 auto 14px auto; padding:11px 14px; background:var(--card); border:1px solid var(--line);"
-            "border-left:3px solid var(--red); border-radius:10px;'>"
-            "<p style='margin:0; font-size:12px; line-height:1.6; color:var(--muted); font-style:italic;'>"
+            "<div style='max-width:480px; margin:0 auto 18px auto; padding:14px 18px;"
+            "background:linear-gradient(135deg, rgba(139,0,0,0.12), rgba(139,0,0,0.03));"
+            "border-left:3px solid #8B0000; border-radius:10px;'>"
+            "<p style='margin:0; font-size:13px; line-height:1.7; font-style:italic; opacity:.9;'>"
             "\"Cari uang yang banyak, simpan yang banyak, pakai seperlunya. "
             "Semoga lekas uangmu bisa bekerja untukmu.\"</p></div>",
             unsafe_allow_html=True)
         with st.form("form_login"):
             u_in = st.text_input("Username")
             p_in = st.text_input("Password", type="password")
-            go = st.form_submit_button("Masuk", use_container_width=True)
+            go = st.form_submit_button("Masuk", width="stretch")
         if go:
             if u_in == st.secrets["login"]["username"] and p_in == st.secrets["login"]["password"]:
                 ss.auth_stage = 1
@@ -689,7 +536,7 @@ if ss.auth_stage < 3:
     elif ss.auth_stage == 1:
         with st.form("form_nama"):
             nama_in = st.text_input("Masukan nama lengkapmu!")
-            go = st.form_submit_button("Lanjut", use_container_width=True)
+            go = st.form_submit_button("Lanjut", width="stretch")
         if go:
             valid = {norm(n): n for n in [ADMIN] + USERS}
             hit = valid.get(norm(nama_in))
@@ -706,8 +553,8 @@ if ss.auth_stage < 3:
         with st.form("form_quiz"):
             jwb_in = st.text_input(q["tanya"])
             c1, c2 = st.columns(2)
-            go = c1.form_submit_button("Masuk", use_container_width=True)
-            back = c2.form_submit_button("Kembali", use_container_width=True)
+            go = c1.form_submit_button("Masuk", width="stretch")
+            back = c2.form_submit_button("Kembali", width="stretch")
         if back:
             ss.auth_stage, ss.login_user = 1, None
             st.rerun()
@@ -726,25 +573,20 @@ me = ss.login_user
 is_admin = (me == ADMIN)
 
 st.markdown(
-    "<link href='https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap' rel='stylesheet'>"
-    "<div class='brand-head'>"
-    "<div class='brand-kicker'>BUKU KAS KELUARGA</div>"
-    "<div class='brand-title'>Informasi Keuangan Keluarga</div>"
-    "<div class='brand-sub'>Catat transaksi, pantau harta, unduh laporan kapan saja</div>"
-    "</div>", unsafe_allow_html=True)
+    "<link href='https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&display=swap' rel='stylesheet'>"
+    "<div style='text-align:center; margin-bottom:10px;'>"
+    "<div style='font-family:\"Amatic SC\",sans-serif; font-size:34px; font-weight:bold; font-style:italic; "
+    "letter-spacing:1px; line-height:1.1;'>Informasi Keuangan Keluarga</div>"
+    "<div style='font-size:11px; font-weight:500; opacity:.6; letter-spacing:1px; margin-top:4px;'>"
+    "HARUS CATAT SETIAP SAAT</div></div>",
+    unsafe_allow_html=True)
 
 with st.container(key="userbar"):
-    cu1, cu2, cu3 = st.columns([3.1, .55, 1.25])
+    cu1, cu2 = st.columns([5, 2])
     cu1.markdown(f"<div class='user-chip'>👤 {E(me)}</div>", unsafe_allow_html=True)
-    if cu2.button("☀️" if ss.get("ui_dark") else "🌙", key="ui_dark_btn", help="Mode gelap / terang"):
-        ss.ui_dark = not ss.get("ui_dark", False)
-        st.rerun()
-    if cu3.button("🚪 Keluar", key="btn_logout", use_container_width=False, help="Keluar dari sesi ini"):
+    if cu2.button("🚪 Keluar", key="btn_logout", width="stretch"):
         ss.clear()
         st.rerun()
-
-if ss.get("ui_dark"):
-    st.markdown(f"<style>{DARK_CSS}</style>", unsafe_allow_html=True)
 
 if is_admin:
     view = st.selectbox("Tampilkan data:", [ALL_VIEW] + USERS, key="view_scope")
@@ -787,15 +629,15 @@ def mini(lbl, val):
 _n_pihak = sum(1 for v in pos['utang_pihak'].values() if v > 0)
 st.markdown(
     "<div class='kartu-wrap'>"
-    "<div class='kartu kartu-lebar hero'><p class='k-judul'>Informasi Harta</p>"
+    "<div class='kartu kartu-lebar'><p class='k-judul'>Informasi Harta</p>"
     f"<p class='k-nilai k-besar'>{rp(pos['harta'])}</p>"
     "<div class='mini-grid'>"
     f"{mini('Cash', pos['cash'])}{mini('Emas', pos['emas'])}"
-    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi', pos['invest'])}</div>"
+    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi Lainnya', pos['invest'])}</div>"
     f"<p class='k-foot'>Harta bersih setelah utang: <b>{rp(pos['net'])}</b></p></div>"
-    f"<div class='kartu tint-red'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
+    f"<div class='kartu'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
     f"<p class='k-foot'>{_n_pihak} pihak pemberi utang</p></div>"
-    f"<div class='kartu tint-gold'><p class='k-judul'>Pengeluaran Bulan Ini</p><p class='k-nilai'>{rp(keluar_bulan)}</p>"
+    f"<div class='kartu'><p class='k-judul'>Pengeluaran Bulan Ini</p><p class='k-nilai'>{rp(keluar_bulan)}</p>"
     f"<p class='k-foot'>{BLN[_today.month - 1]} {_today.year}</p></div>"
     "</div>", unsafe_allow_html=True)
 
@@ -807,9 +649,9 @@ with st.container(key="navbar"):
     nc = st.columns(5)
     for col, (lbl, key) in zip(nc, [("➕ Tambah", 'tambah'), ("📥 Unduh", 'unduh'), ("📋 Riwayat", 'riwayat'),
                                     ("📊 Rekap", 'rekap'), ("💳 Wallet", 'wallet')]):
-        if col.button(lbl, key=f"nav_{key}", use_container_width=True):
+        if col.button(lbl, key=f"nav_{key}", width="stretch"):
             ss.menu_aktif = key
-st.markdown("<hr style='margin:6px 0 16px 0; border-color:var(--line);'>", unsafe_allow_html=True)
+st.markdown("<hr style='margin:5px 0 15px 0; border-color:#8B0000;'>", unsafe_allow_html=True)
 
 
 def title(txt):
@@ -818,12 +660,6 @@ def title(txt):
 
 def subtitle(txt):
     st.markdown(f"<p class='sub-title'>{txt}</p>", unsafe_allow_html=True)
-
-def empty_box(emoji, judul, sub=""):
-    sub_html = f"<div class='empty-sub'>{sub}</div>" if sub else ""
-    st.markdown(
-        f"<div class='empty-state'><div class='empty-emo'>{emoji}</div>"
-        f"<div class='empty-title'>{judul}</div>{sub_html}</div>", unsafe_allow_html=True)
 
 
 # ==============================================================================
@@ -961,8 +797,8 @@ def build_excel(s, e):
     }
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     ringkas = pd.DataFrame([
-        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank & Deposito", p['bank']],
-        ["Investasi (Reksadana/Saham/Crypto)", p['invest']], ["TOTAL HARTA", p['harta']],
+        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank", p['bank']],
+        ["Investasi Lainnya", p['invest']], ["TOTAL HARTA", p['harta']],
         ["TOTAL UTANG", p['utang']], ["HARTA BERSIH", p['net']]], columns=["Keterangan", "Nilai (Rp)"])
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine='openpyxl') as w:
@@ -1056,8 +892,7 @@ def build_pdf(s, e, show_user, label):
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     section(f"POSISI HARTA & UTANG (per {e.strftime('%d-%m-%Y')})")
     rows = [("Cash (tunai & dompet digital)", p['cash'], False), ("Emas", p['emas'], False),
-            ("Tabungan Bank & Deposito", p['bank'], False),
-            ("Investasi (Reksadana/Saham/Crypto)", p['invest'], False),
+            ("Tabungan Bank", p['bank'], False), ("Investasi Lainnya", p['invest'], False),
             ("TOTAL HARTA", p['harta'], True), ("TOTAL UTANG", p['utang'], True), ("HARTA BERSIH", p['net'], True)]
     data = [[P("Keterangan", hdr), P("Nilai", hdr)]]
     for lbl, v, b in rows:
@@ -1091,20 +926,14 @@ def build_pdf(s, e, show_user, label):
     def pct_color(txt, invert):
         if txt == "N/A":
             return GREY
-        try:
-            v = float(txt.replace('%', '').replace('+', ''))
-        except (TypeError, ValueError):
-            return GREY
+        v = float(txt.replace('%', '').replace('+', ''))
         good = (v <= 0) if invert else (v >= 0)
         return GREEN if good else RED
 
     def kat_table(jenis, judul):
         section(judul)
-        kats = sorted({
-            k for d in (d_cur, d_prev, d_ly)
-            if not d.empty
-            for k in d.loc[d['jenis'] == jenis, 'kategori'].dropna().astype(str).unique()
-        })
+        kats = sorted({k for d in (d_cur, d_prev, d_ly) if not d.empty
+                       for k in d[d['jenis'] == jenis]['kategori'].unique()})
         if not kats:
             story.append(P("Tidak ada data.", ps()))
             return
@@ -1215,7 +1044,7 @@ def build_pdf(s, e, show_user, label):
 def view_unduh():
     title("📥 Ekspor Laporan Dokumen")
     if df_t.empty and df_tf.empty and df_a.empty and df_u.empty:
-        empty_box("📭", "Belum ada data", "Tambahkan transaksi lewat menu Tambah sebelum mengunduh laporan.")
+        st.info("Belum ada data.")
         return
     with st.container(key="dates_unduh"):
         c1, c2 = st.columns(2)
@@ -1230,24 +1059,21 @@ def view_unduh():
     base = f"Laporan_Keuangan_{scope_label(scope)}_{s.strftime('%d-%m-%Y')}_{e.strftime('%d-%m-%Y')}"
     b1, b2 = st.columns(2)
     with b1:
-        if st.button("🟢 Siapkan Excel", use_container_width=True, key="prep_xl"):
+        if st.button("🟢 Siapkan Excel", width="stretch", key="prep_xl"):
             ss['xl_file'] = (sig, build_excel(s, e))
         f = ss.get('xl_file')
         if f and f[0] == sig:
             st.download_button("⬇️ Unduh File Excel", f[1], file_name=base + ".xlsx", key="dl_xl",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                               use_container_width=True, on_click="ignore")
+                               width="stretch", on_click="ignore")
     with b2:
-        if st.button("🔴 Siapkan PDF", use_container_width=True, key="prep_pdf"):
+        if st.button("🔴 Siapkan PDF", width="stretch", key="prep_pdf"):
             with st.spinner("Membuat PDF..."):
-                try:
-                    ss['pdf_file'] = (sig, build_pdf(s, e, SHOW_USER, scope_label(scope)))
-                except Exception as ex:  # noqa: BLE001
-                    st.error(f"❌ Gagal membuat PDF: {ex}")
+                ss['pdf_file'] = (sig, build_pdf(s, e, SHOW_USER, scope_label(scope)))
         f = ss.get('pdf_file')
         if f and f[0] == sig:
             st.download_button("⬇️ Unduh File PDF", f[1], file_name=base + ".pdf", key="dl_pdf",
-                               mime="application/pdf", use_container_width=True, on_click="ignore")
+                               mime="application/pdf", width="stretch", on_click="ignore")
 
 
 # ==============================================================================
@@ -1264,7 +1090,7 @@ def info_box(top_l, top_r, meta, idtxt):
 
 
 def info_tx(r):
-    c = "var(--gold-2)" if r['jenis'] == "Pemasukan" else "var(--red)"
+    c = "#2e7d32" if r['jenis'] == "Pemasukan" else "#c62828"
     sg = "+" if r['jenis'] == "Pemasukan" else "-"
     rmb = " • Reimburse" if r['reimburse'] == "Ya" else ""
     return info_box(f"{E(r['kategori'])}<span class='rmb'>{rmb}</span>",
@@ -1274,21 +1100,21 @@ def info_tx(r):
 
 
 def info_tf(r):
-    return info_box(f"<span style='color:var(--red);'>{E(r['dari_wallet'])}</span> → "
-                    f"<span style='color:var(--blue);'>{E(r['ke_wallet'])}</span>", rp(r['jumlah']),
+    return info_box(f"<span style='color:#c62828;'>{E(r['dari_wallet'])}</span> → "
+                    f"<span style='color:#2e7d32;'>{E(r['ke_wallet'])}</span>", rp(r['jumlah']),
                     f"📅 {r['tanggal'].strftime('%d-%m-%Y')}{who_html(r)} | "
                     f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_transfer'])
 
 
 def info_aset(r):
-    c = "var(--red)" if r['aksi'] == 'Beli' else "var(--gold-2)" if r['aksi'] == 'Jual' else "var(--blue)"
+    c = "#c62828" if r['aksi'] == 'Beli' else "#2e7d32" if r['aksi'] == 'Jual' else "#B8860B"
     return info_box(f"{E(r['jenis_aset'])} • {E(r['aksi'])}", f"<span style='color:{c};'>{rp(r['jumlah'])}</span>",
                     f"📅 {r['tanggal'].strftime('%d-%m-%Y')} | 💳 {E(r['wallet'])}{who_html(r)} | "
                     f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_aset'])
 
 
 def info_utang(r):
-    c = "var(--red)" if r['aksi'] == 'Bayar' else "var(--blue)"
+    c = "#2e7d32" if r['aksi'] == 'Bayar' else "#c62828"
     return info_box(f"{E(r['pihak'])} • {E(r['aksi'])}", f"<span style='color:{c};'>{rp(r['jumlah'])}</span>",
                     f"📅 {r['tanggal'].strftime('%d-%m-%Y')} | 💳 {E(r['wallet'])}{who_html(r)} | "
                     f"{E(r['keterangan']) if r['keterangan'] else '-'}", r['id_utang'])
@@ -1333,8 +1159,8 @@ def edit_tx(r, id_):
                        key=f"er_{k}_{id_}")
         n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
         c1, c2 = st.columns(2)
-        ok = c1.form_submit_button("Simpan", use_container_width=True)
-        no = c2.form_submit_button("Batal", use_container_width=True)
+        ok = c1.form_submit_button("Simpan", width="stretch")
+        no = c2.form_submit_button("Batal", width="stretch")
     if no:
         ss[f"edit_{k}"] = None
         st.rerun()
@@ -1366,8 +1192,8 @@ def edit_tf(r, id_):
         n_j = st.number_input("Jumlah Transfer (Rp)", min_value=0, value=int(r['jumlah']), step=1000, key=f"en_{k}_{id_}")
         n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
         b1, b2 = st.columns(2)
-        ok = b1.form_submit_button("Simpan", use_container_width=True)
-        no = b2.form_submit_button("Batal", use_container_width=True)
+        ok = b1.form_submit_button("Simpan", width="stretch")
+        no = b2.form_submit_button("Batal", width="stretch")
     if no:
         ss[f"edit_{k}"] = None
         st.rerun()
@@ -1399,8 +1225,8 @@ def edit_aset(r, id_):
                               key=f"en_{k}_{id_}")
         n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
         c1, c2 = st.columns(2)
-        ok = c1.form_submit_button("Simpan", use_container_width=True)
-        no = c2.form_submit_button("Batal", use_container_width=True)
+        ok = c1.form_submit_button("Simpan", width="stretch")
+        no = c2.form_submit_button("Batal", width="stretch")
     if no:
         ss[f"edit_{k}"] = None
         st.rerun()
@@ -1434,8 +1260,8 @@ def edit_utang(r, id_):
         n_j = st.number_input("Nominal (Rp)", min_value=0, value=int(r['jumlah']), step=1000, key=f"en_{k}_{id_}")
         n_ket = st.text_input("Keterangan", value=r['keterangan'], key=f"ek2_{k}_{id_}")
         c1, c2 = st.columns(2)
-        ok = c1.form_submit_button("Simpan", use_container_width=True)
-        no = c2.form_submit_button("Batal", use_container_width=True)
+        ok = c1.form_submit_button("Simpan", width="stretch")
+        no = c2.form_submit_button("Batal", width="stretch")
     if no:
         ss[f"edit_{k}"] = None
         st.rerun()
@@ -1461,18 +1287,18 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
     ss.setdefault(ek, None)
     ss.setdefault(dk, None)
     if df.empty:
-        empty_box("🔍", "Tidak ada yang cocok", "Coba ubah kata kunci pencarian atau rentang tanggal di atas.")
+        st.warning(f"Tidak ada {label} yang cocok.")
         return
     for r in df.head(ss[lim]).to_dict('records'):
         id_ = int(r[idcol])
         with st.container(key=f"row_{kind}_{id_}"):
-            c1, c2, c3 = st.columns([5, 1, 1])
+            c1, c2, c3 = st.columns([6, 1, 1])
             c1.markdown(info_fn(r), unsafe_allow_html=True)
-            if c2.button("📝", key=f"be_{kind}_{id_}", use_container_width=True, help="Edit"):
+            if c2.button("📝", key=f"be_{kind}_{id_}", width="stretch"):
                 ss[ek] = None if ss[ek] == id_ else id_
                 ss[dk] = None
                 st.rerun()
-            if c3.button("🗑️", key=f"bd_{kind}_{id_}", use_container_width=True, help="Hapus"):
+            if c3.button("🗑️", key=f"bd_{kind}_{id_}", width="stretch"):
                 ss[dk] = None if ss[dk] == id_ else id_
                 ss[ek] = None
                 st.rerun()
@@ -1481,14 +1307,14 @@ def render_list(kind, df, idcol, table, info_fn, edit_fn, label):
         if ss[dk] == id_:
             st.markdown(f"<div class='warnbox'>Hapus {label} <b>#{id_} ({rp(r['jumlah'])})</b>?</div>", unsafe_allow_html=True)
             d1, d2 = st.columns(2)
-            if d1.button("🔴 Ya, Hapus", key=f"by_{kind}_{id_}", use_container_width=True):
+            if d1.button("🔴 Ya, Hapus", key=f"by_{kind}_{id_}", width="stretch"):
                 ss[dk] = None
                 do_delete(table, idcol, id_, f"{label.capitalize()} telah dihapus!")
-            if d2.button("Batal", key=f"bn_{kind}_{id_}", use_container_width=True):
+            if d2.button("Batal", key=f"bn_{kind}_{id_}", width="stretch"):
                 ss[dk] = None
                 st.rerun()
     if len(df) > ss[lim]:
-        if st.button(f"⬇️ Tampilkan {PAGE} lagi ({ss[lim]} dari {len(df)})", key=f"more_{kind}", use_container_width=True):
+        if st.button(f"⬇️ Tampilkan {PAGE} lagi ({ss[lim]} dari {len(df)})", key=f"more_{kind}", width="stretch"):
             ss[lim] += PAGE
             st.rerun()
 
@@ -1520,18 +1346,18 @@ def view_riwayat():
     if sub == "💸 Transaksi":
         x, box = filter_block("tx", df_t, ['kategori', 'keterangan', 'wallet'], "🔍 Cari Kategori / Keterangan / Wallet:")
         tm, tk = total(x, jenis='Pemasukan'), total(x, jenis='Pengeluaran')
-        nc = "var(--gold-2)" if tm - tk >= 0 else "var(--red)"
+        nc = "#2e7d32" if tm - tk >= 0 else "#c62828"
         box.markdown(
             "<div style='display:flex; justify-content:space-between; gap:6px; font-size:11px; padding:4px 2px 8px 2px;'>"
-            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Masuk</span> <b style='color:var(--gold-2);'>{rp(tm)}</b></span>"
-            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Keluar</span> <b style='color:var(--red);'>{rp(tk)}</b></span>"
-            f"<span style='white-space:nowrap;'><span style='color:var(--muted);'>Net</span> <b style='color:{nc};'>{rp(tm - tk)}</b></span></div>",
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Masuk</span> <b style='color:#2e7d32;'>{rp(tm)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Keluar</span> <b style='color:#c62828;'>{rp(tk)}</b></span>"
+            f"<span style='white-space:nowrap;'><span style='color:#888;'>Net</span> <b style='color:{nc};'>{rp(tm - tk)}</b></span></div>",
             unsafe_allow_html=True)
         render_list("tx", x, 'id_transaksi', 'transaksi', info_tx, edit_tx, "transaksi")
     elif sub == "🔄 Transfer":
         x, box = filter_block("tf", df_tf, ['dari_wallet', 'ke_wallet', 'keterangan'], "🔍 Cari Wallet / Keterangan:")
-        box.markdown(f"<div style='text-align:right; font-size:11px; padding:4px 2px 8px 2px;'><span style='color:var(--muted);'>Total</span> "
-                     f"<b style='color:var(--gold-2);'>{rp(total(x))}</b></div>", unsafe_allow_html=True)
+        box.markdown(f"<div style='text-align:right; font-size:11px; padding:4px 2px 8px 2px;'><span style='color:#888;'>Total</span> "
+                     f"<b style='color:#B8860B;'>{rp(total(x))}</b></div>", unsafe_allow_html=True)
         render_list("tf", x, 'id_transfer', 'transfer', info_tf, edit_tf, "transfer")
     elif sub == "🪙 Aset":
         x, box = filter_block("aset", df_a, ['jenis_aset', 'aksi', 'keterangan', 'wallet'], "🔍 Cari Aset / Keterangan:")
@@ -1556,7 +1382,7 @@ def view_rekap():
     import plotly.express as px
     title("📊 Rekap Pemasukan, Pengeluaran, Harta & Utang")
     if df_t.empty and df_a.empty and df_u.empty:
-        empty_box("📊", "Belum ada data", "Tambahkan transaksi atau aset dulu untuk melihat rekap.")
+        st.info("Belum ada data.")
         return
     with st.container(key="dates_rekap"):
         c1, c2 = st.columns(2)
@@ -1567,69 +1393,67 @@ def view_rekap():
         return
     dfp = in_range(df_t, s, e)
     tm, tk = total(dfp, jenis='Pemasukan'), total(dfp, jenis='Pengeluaran')
-    st.markdown(f"<div style='padding:5px 0; font-size:11px; border-bottom:1px solid var(--line); margin-bottom:10px;'>"
-                f"🟢 <b>Masuk:</b> <span style='color:var(--gold-2);'>{rp(tm)}</span> | "
-                f"🔴 <b>Keluar:</b> <span style='color:var(--red);'>{rp(tk)}</span> | "
+    st.markdown(f"<div style='padding:5px 0; font-size:12px; border-bottom:1px solid #8883; margin-bottom:10px;'>"
+                f"🟢 <b>Masuk:</b> <span style='color:#2e7d32;'>{rp(tm)}</span> | "
+                f"🔴 <b>Keluar:</b> <span style='color:#c62828;'>{rp(tk)}</span> | "
                 f"<b>Net:</b> {rp(tm - tk)}</div>", unsafe_allow_html=True)
 
     t1, t2, t3, t4 = st.tabs(["💳 Wallet", "🗂️ Kategori", "🔄 Reimburse", "🏦 Harta & Utang"])
     with t1:
         if dfp.empty:
-            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
+            st.caption("Tidak ada transaksi pada periode ini.")
         else:
             g = dfp.groupby(['wallet', 'jenis'])['jumlah'].sum().unstack(fill_value=0)
             for w_, r in g.iterrows():
-                st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>{E(w_)}</b>: <span style='color:var(--gold-2);'>"
-                            f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:var(--red);'>"
+                st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>{E(w_)}</b>: <span style='color:#2e7d32;'>"
+                            f"+{int(r.get('Pemasukan', 0)):,}</span> | <span style='color:#c62828;'>"
                             f"-{int(r.get('Pengeluaran', 0)):,}</span></p>", unsafe_allow_html=True)
     with t2:
         if dfp.empty:
-            empty_box("📭", "Belum ada transaksi pada periode ini", "Sesuaikan rentang tanggal di atas.")
+            st.caption("Tidak ada transaksi pada periode ini.")
         else:
             g = dfp.groupby(['kategori', 'jenis'])['jumlah'].sum().reset_index().sort_values('jumlah', ascending=False)
             for r in g.itertuples(index=False):
-                col = "var(--gold-2)" if r.jenis == 'Pemasukan' else "var(--red)"
-                st.markdown(f"<p style='margin:0; font-size:11px;'>• [{r.jenis[:3]}] {E(r.kategori)}: "
+                col = "#2e7d32" if r.jenis == 'Pemasukan' else "#c62828"
+                st.markdown(f"<p style='margin:0; font-size:12px;'>• [{r.jenis[:3]}] {E(r.kategori)}: "
                             f"<b style='color:{col};'>{rp(r.jumlah)}</b></p>", unsafe_allow_html=True)
             subtitle("📊 Tren Pengeluaran")
             dk = dfp[dfp['jenis'] == 'Pengeluaran'].groupby('kategori')['jumlah'].sum().reset_index()
             if dk.empty:
-                empty_box("💸", "Belum ada pengeluaran pada periode ini")
+                st.caption("Tidak ada pengeluaran.")
             else:
                 dk = dk.sort_values('jumlah', ascending=False)
                 dk['mini'] = dk['kategori'].apply(lambda t: t[:10] + "..." if len(t) > 12 else t)
                 fig = px.bar(dk, x='mini', y='jumlah', text='jumlah', color='kategori',
-                             color_discrete_sequence=(DARK_PALETTE if ss.get("ui_dark") else BRAND_PALETTE))
+                             color_discrete_sequence=px.colors.qualitative.Dark24)
                 fig.update_layout(xaxis_title=None, yaxis_title=None, margin=dict(t=5, b=25, l=5, r=5), height=240,
                                   showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                                  font=dict(size=10, color=chart_ink()),
-                                  xaxis=dict(tickangle=-30, tickfont=dict(size=9, color=chart_ink()), automargin=True),
-                                  yaxis=dict(tickfont=dict(size=9, color=chart_ink()), gridcolor='rgba(148,163,184,.15)'))
+                                  font=dict(size=10), xaxis=dict(tickangle=-30, tickfont=dict(size=9), automargin=True))
                 fig.update_traces(texttemplate='%{text:,.0f}', textposition='inside', insidetextanchor='middle',
-                                  textfont=dict(size=9, color='#111827' if ss.get("ui_dark") else 'white'))
-                st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+                                  textfont=dict(size=9, color='white'))
+                st.plotly_chart(fig, width="stretch", config={'displayModeBar': False})
     with t3:
         dfe = dfp[dfp['jenis'] == 'Pengeluaran'] if not dfp.empty else dfp
-        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Reimburse (Ya):</b> <b style='color:var(--red);'>"
+        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Reimburse (Ya):</b> <b style='color:#c62828;'>"
                     f"{rp(total(dfe, reimburse='Ya'))}</b></p>"
-                    f"<p style='margin:0; font-size:11px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
+                    f"<p style='margin:0; font-size:12px;'>• <b>Pribadi (Tidak):</b> {rp(total(dfe, reimburse='Tidak'))}</p>",
                     unsafe_allow_html=True)
     with t4:
         p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
         st.caption(f"Posisi per {e.strftime('%d-%m-%Y')}")
-        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi"],
+        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi Lainnya"],
                              "Nilai": [p['cash'], p['emas'], p['bank'], p['invest']]})
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
             fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
-                         color_discrete_sequence=(DARK_PALETTE if ss.get("ui_dark") else BRAND_PALETTE)[:4])
-            fig.update_traces(textinfo='percent+label', textfont=dict(size=10, color=chart_ink()))
+                         color_discrete_sequence=['#8B0000', '#B8860B', '#444444', '#C46A6A'])
+            fig.update_traces(textinfo='percent+label', textfont=dict(size=10))
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
-                              paper_bgcolor='rgba(0,0,0,0)', font=dict(color=chart_ink()))
-            st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
-        st.markdown(f"<p style='margin:0; font-size:11px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
-                    f"<p style='margin:0; font-size:11px;'>• <b>Total Utang:</b> <span style='color:var(--red);'>{rp(p['utang'])}</span></p>"
-                    f"<p style='margin:0; font-size:11px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
+                              paper_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig, width="stretch", config={'displayModeBar': False})
+        st.markdown(f"<p style='margin:0; font-size:12px;'>• <b>Total Harta:</b> {rp(p['harta'])}</p>"
+                    f"<p style='margin:0; font-size:12px;'>• <b>Total Utang:</b> <span style='color:#c62828;'>{rp(p['utang'])}</span></p>"
+                    f"<p style='margin:0; font-size:12px;'>• <b>Harta Bersih:</b> {rp(p['net'])}</p>", unsafe_allow_html=True)
         exp = balance_check(df_t, df_a, df_u, as_of=e)
         if exp == p['net']:
             st.success("✅ Seimbang: Harta bersih = Pemasukan − Pengeluaran + Penyesuaian Aset − Utang Lama.")
@@ -1641,36 +1465,34 @@ def view_rekap():
 #  MENU: WALLET
 # ==============================================================================
 def chip(lbl, v):
-    tc = "var(--red)" if v < 0 else "var(--ink)"
-    return (f"<div class='chip'><span class='chip-l'>{E(lbl)}</span> "
-            f"<span class='chip-v' style='color:{tc};'>{rp(v)}</span></div>")
+    if v < 0:
+        bd, bg, tc = "#c62828", "rgba(198,40,40,.1)", "#c62828"
+    else:
+        bd, bg, tc = "#B8860B", "rgba(184,134,11,.08)", "inherit"
+    return (f"<div class='chip' style='border:1px solid {bd}; background:{bg};'>"
+            f"<span style='font-weight:bold; color:{bd};'>{E(lbl)}:</span> "
+            f"<span style='color:{tc}; font-weight:700;'>{rp(v)}</span></div>")
 
 
 def view_wallet():
     title("💳 Harta, Wallet & Utang")
     w = pos['wallet']
-    rinci = pos.get('aset_rinci', {})
     subtitle(f"Cash & Dompet Digital — {rp(pos['cash'])}")
     st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k not in BANK_WALLETS) + "</div>",
                 unsafe_allow_html=True)
-    subtitle(f"Tabungan Bank & Deposito — {rp(pos['bank'])}")
-    bank_chips = "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS)
-    if rinci.get('Deposito', 0):
-        bank_chips += chip("Deposito", rinci["Deposito"])
-    st.markdown("<div class='chips'>" + bank_chips + "</div>", unsafe_allow_html=True)
+    subtitle(f"Tabungan Bank — {rp(pos['bank'])}")
+    st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS) + "</div>",
+                unsafe_allow_html=True)
     subtitle("Emas & Investasi")
-    inv_parts = chip("Emas", pos['emas'])
-    for k in ("Reksadana", "Saham", "Koin Crypto", "Investasi Lainnya"):
-        if rinci.get(k, 0):
-            inv_parts += chip(k, rinci[k])
-    st.markdown("<div class='chips'>" + inv_parts + "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='chips'>" + chip("Emas", pos['emas']) + chip("Investasi Lainnya", pos['invest']) + "</div>",
+                unsafe_allow_html=True)
     subtitle(f"Utang — {rp(pos['utang'])}")
     aktif = {k: v for k, v in pos['utang_pihak'].items() if v != 0}
     if aktif:
         st.markdown("<div class='chips'>" + "".join(chip(k, -v) for k, v in aktif.items()) + "</div>", unsafe_allow_html=True)
     else:
         st.caption("Tidak ada utang berjalan. 🎉")
-    st.markdown(f"<div style='margin-top:10px; font-size:11px;'><b>Total Harta:</b> {rp(pos['harta'])} &nbsp;|&nbsp; "
+    st.markdown(f"<div style='margin-top:10px; font-size:12px;'><b>Total Harta:</b> {rp(pos['harta'])} &nbsp;|&nbsp; "
                 f"<b>Harta Bersih:</b> {rp(pos['net'])}</div>", unsafe_allow_html=True)
 
 
@@ -1689,4 +1511,4 @@ elif _menu == 'rekap':
 elif _menu == 'wallet':
     view_wallet()
 else:
-    empty_box("👆", "Belum ada menu yang dibuka", "Pilih salah satu menu di atas untuk mulai mencatat.")
+    st.caption("Pilih menu di atas untuk mulai mencatat. 👆")
