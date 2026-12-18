@@ -47,7 +47,7 @@ KAT_PENGELUARAN = ['Transportasi & Servis Kendaraan', 'Makanan & Minuman', 'Jaja
                    'Sumbangan & Keagamaan', 'Bulanan Keluarga', 'Minsoc SB2', 'Lain-lain']
 KAT_PEMASUKAN = ['Gapok', 'Tukin', 'Uang Makan', 'Kas Minsoc SB2', 'Lainnya']
 ALL_KAT = list(dict.fromkeys(KAT_PENGELUARAN + KAT_PEMASUKAN))
-JENIS_ASET = ['Emas', 'Investasi Lainnya']
+JENIS_ASET = ['Emas', 'Deposito', 'Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya']
 AKSI_ASET = ['Beli', 'Jual', 'Penyesuaian Nilai']
 AKSI_UTANG = ['Pinjam', 'Bayar', 'Utang Lama']
 WALLET_OPT = LIST_WALLET + ['-']
@@ -485,10 +485,13 @@ def compute_positions(df_t, df_tf, df_a, df_u, as_of=None):
 
     bank = sum(v for w, v in wallet.items() if w in BANK_WALLETS)
     cash = sum(v for w, v in wallet.items() if w not in BANK_WALLETS)
-    emas, invest = aset.get('Emas', 0), aset.get('Investasi Lainnya', 0)
-    harta = cash + bank + emas + invest
+    emas = aset.get('Emas', 0)
+    deposito = aset.get('Deposito', 0)
+    invest = sum(aset.get(k, 0) for k in ('Reksadana', 'Saham', 'Koin Crypto', 'Investasi Lainnya'))
+    harta = cash + bank + deposito + emas + invest
     utang = sum(utang_pihak.values())
-    return {"wallet": wallet, "cash": cash, "bank": bank, "emas": emas, "invest": invest,
+    return {"wallet": wallet, "cash": cash, "bank": bank, "deposito": deposito, "emas": emas,
+            "invest": invest, "aset": aset,
             "harta": harta, "utang": utang, "utang_pihak": utang_pihak, "net": harta - utang}
 
 
@@ -633,7 +636,8 @@ st.markdown(
     f"<p class='k-nilai k-besar'>{rp(pos['harta'])}</p>"
     "<div class='mini-grid'>"
     f"{mini('Cash', pos['cash'])}{mini('Emas', pos['emas'])}"
-    f"{mini('Tabungan Bank', pos['bank'])}{mini('Investasi Lainnya', pos['invest'])}</div>"
+    f"{mini('Tabungan Bank', pos['bank'])}{mini('Deposito', pos['deposito'])}"
+    f"{mini('Investasi', pos['invest'])}</div>"
     f"<p class='k-foot'>Harta bersih setelah utang: <b>{rp(pos['net'])}</b></p></div>"
     f"<div class='kartu'><p class='k-judul'>Informasi Utang</p><p class='k-nilai'>{rp(pos['utang'])}</p>"
     f"<p class='k-foot'>{_n_pihak} pihak pemberi utang</p></div>"
@@ -797,9 +801,13 @@ def build_excel(s, e):
     }
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     ringkas = pd.DataFrame([
-        ["Cash", p['cash']], ["Emas", p['emas']], ["Tabungan Bank", p['bank']],
-        ["Investasi Lainnya", p['invest']], ["TOTAL HARTA", p['harta']],
-        ["TOTAL UTANG", p['utang']], ["HARTA BERSIH", p['net']]], columns=["Keterangan", "Nilai (Rp)"])
+        ["Cash", p['cash']], ["Emas", p['emas']], ["Deposito", p['deposito']],
+        ["Reksadana", p['aset'].get('Reksadana', 0)], ["Saham", p['aset'].get('Saham', 0)],
+        ["Koin Crypto", p['aset'].get('Koin Crypto', 0)],
+        ["Investasi Lainnya", p['aset'].get('Investasi Lainnya', 0)],
+        ["Tabungan Bank", p['bank']],
+        ["TOTAL HARTA", p['harta']], ["TOTAL UTANG", p['utang']],
+        ["HARTA BERSIH", p['net']]], columns=["Keterangan", "Nilai (Rp)"])
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine='openpyxl') as w:
         ringkas.to_excel(w, index=False, sheet_name="Posisi Harta")
@@ -892,13 +900,19 @@ def build_pdf(s, e, show_user, label):
     p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
     section(f"POSISI HARTA & UTANG (per {e.strftime('%d-%m-%Y')})")
     rows = [("Cash (tunai & dompet digital)", p['cash'], False), ("Emas", p['emas'], False),
-            ("Tabungan Bank", p['bank'], False), ("Investasi Lainnya", p['invest'], False),
+            ("Deposito", p['deposito'], False),
+            ("Reksadana", p['aset'].get('Reksadana', 0), False),
+            ("Saham", p['aset'].get('Saham', 0), False),
+            ("Koin Crypto", p['aset'].get('Koin Crypto', 0), False),
+            ("Tabungan Bank", p['bank'], False),
+            ("Investasi (Reksadana/Saham/Koin Crypto/Lainnya)", p['invest'], False),
             ("TOTAL HARTA", p['harta'], True), ("TOTAL UTANG", p['utang'], True), ("HARTA BERSIH", p['net'], True)]
     data = [[P("Keterangan", hdr), P("Nilai", hdr)]]
     for lbl, v, b in rows:
         data.append([P(lbl, ps(DARK, b)), P(rp(v), ps(RED if (v < 0 or lbl == "TOTAL UTANG") and v != 0 else DARK, b, 2))])
-    story.append(tbl(data, [320, 220], extra=[('BACKGROUND', (0, 5), (-1, 7), TOTBG),
-                                             ('LINEABOVE', (0, 5), (-1, 5), 1.2, MAROON)]))
+    _tr = len(rows) - 2
+    story.append(tbl(data, [320, 220], extra=[('BACKGROUND', (0, _tr), (-1, len(rows)), TOTBG),
+                                             ('LINEABOVE', (0, _tr), (-1, _tr), 1.2, MAROON)]))
     story.append(Spacer(1, 6))
     wd = [[P("Saldo per Wallet", hdr), P("Saldo", hdr)]]
     for w_, v in p['wallet'].items():
@@ -1441,12 +1455,16 @@ def view_rekap():
     with t4:
         p = compute_positions(df_t, df_tf, df_a, df_u, as_of=e)
         st.caption(f"Posisi per {e.strftime('%d-%m-%Y')}")
-        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Tabungan Bank", "Investasi Lainnya"],
-                             "Nilai": [p['cash'], p['emas'], p['bank'], p['invest']]})
+        comp = pd.DataFrame({"Jenis": ["Cash", "Emas", "Deposito", "Tabungan Bank", "Reksadana",
+                                       "Saham", "Koin Crypto", "Investasi Lainnya"],
+                             "Nilai": [p['cash'], p['emas'], p['deposito'], p['bank'],
+                                       p['aset'].get('Reksadana', 0), p['aset'].get('Saham', 0),
+                                       p['aset'].get('Koin Crypto', 0), p['aset'].get('Investasi Lainnya', 0)]})
         comp = comp[comp['Nilai'] > 0]
         if not comp.empty:
             fig = px.pie(comp, values='Nilai', names='Jenis', hole=.55,
-                         color_discrete_sequence=['#8B0000', '#B8860B', '#444444', '#C46A6A'])
+                         color_discrete_sequence=['#8B0000', '#B8860B', '#1d4ed8', '#444444',
+                                                  '#7f1d1d', '#f59e0b', '#64748b', '#C46A6A'])
             fig.update_traces(textinfo='percent+label', textfont=dict(size=10))
             fig.update_layout(margin=dict(t=5, b=5, l=5, r=5), height=230, showlegend=False,
                               paper_bgcolor='rgba(0,0,0,0)')
@@ -1484,8 +1502,12 @@ def view_wallet():
     st.markdown("<div class='chips'>" + "".join(chip(k, v) for k, v in w.items() if k in BANK_WALLETS) + "</div>",
                 unsafe_allow_html=True)
     subtitle("Emas & Investasi")
-    st.markdown("<div class='chips'>" + chip("Emas", pos['emas']) + chip("Investasi Lainnya", pos['invest']) + "</div>",
-                unsafe_allow_html=True)
+    _chips = chip("Emas", pos['emas'])
+    for _k in ("Deposito", "Reksadana", "Saham", "Koin Crypto", "Investasi Lainnya"):
+        _v = pos['aset'].get(_k, 0)
+        if _v != 0:
+            _chips += chip(_k, _v)
+    st.markdown("<div class='chips'>" + _chips + "</div>", unsafe_allow_html=True)
     subtitle(f"Utang — {rp(pos['utang'])}")
     aktif = {k: v for k, v in pos['utang_pihak'].items() if v != 0}
     if aktif:
